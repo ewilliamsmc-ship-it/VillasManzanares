@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { loginSchema, type LoginResponse } from '@vm/shared';
+import { loginSchema, normalizeIdentifier, type LoginResponse } from '@vm/shared';
 import type { Database } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
 import { rateLimiter } from '../../rate-limit.js';
@@ -14,7 +14,9 @@ export function authRoutes(db: Database, jwtSecret: string): Router {
   const decoy = hashPassword('cuenta-inexistente');
 
   router.post('/login', async (req, res) => {
-    const { identifier, password } = loginSchema.parse(req.body);
+    const body = loginSchema.parse(req.body);
+    const identifier = normalizeIdentifier(body.identifier);
+    const { password } = body;
     // Por cuenta y dirección, para que un tercero no pueda bloquear a otra persona.
     const key = `${req.ip}|${identifier.toLowerCase()}`;
     perAddress.consume(req.ip ?? '');

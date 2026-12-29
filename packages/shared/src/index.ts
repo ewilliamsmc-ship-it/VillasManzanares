@@ -60,6 +60,40 @@ export const createPassSchema = z.discriminatedUnion('kind', [
     }),
 ]);
 
+/** Los teléfonos se guardan y comparan sin espacios, guiones ni paréntesis. */
+export function normalizeIdentifier(value: string): string {
+  const text = value.trim();
+  return text.includes('@') ? text.toLowerCase() : text.replace(/[\s()-]/g, '');
+}
+
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), schema.optional());
+const locationPart = (name: string) =>
+  z.string().trim().toUpperCase().min(1, `Escribe el ${name}`).max(10, `El ${name} es demasiado largo`);
+
+export const createResidentSchema = z
+  .object({
+    fullName: z.string().trim().min(3, 'Escribe el nombre completo').max(80),
+    building: locationPart('edificio'),
+    apartment: locationPart('departamento'),
+    relationship: z.enum(['owner', 'tenant', 'family']),
+    email: optional(z.string().trim().toLowerCase().pipe(z.email('Correo inválido'))),
+    phone: optional(
+      z.string().transform(normalizeIdentifier).pipe(z.string().regex(/^\+?\d{10,15}$/, 'El teléfono debe tener al menos 10 dígitos')),
+    ),
+    password: z.string().min(8, 'La contraseña necesita 8 caracteres o más').max(200),
+  })
+  .refine((r) => r.email || r.phone, { message: 'Escribe un teléfono o un correo', path: ['phone'] });
+
+export type CreateResidentRequest = z.input<typeof createResidentSchema>;
+
+export interface Resident {
+  id: string;
+  fullName: string;
+  building: string | null;
+  apartment: string | null;
+}
+
 export const validateCodeSchema = z.object({ code: z.string().trim().min(1).max(64) });
 export const registerAccessSchema = z.object({ passId: z.uuid(), direction: z.enum(['entry', 'exit']) });
 

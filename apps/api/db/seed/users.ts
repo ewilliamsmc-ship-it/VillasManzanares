@@ -11,8 +11,8 @@ export const DEMO = {
 } as const;
 
 export const HOUSES = {
-  one: { id: '00000000-0000-4000-9000-000000000001', label: 'Casa 1' },
-  two: { id: '00000000-0000-4000-9000-000000000002', label: 'Casa 2' },
+  one: { id: '00000000-0000-4000-9000-000000000001', label: 'Edificio A, Depto 101', building: 'A', apartment: '101' },
+  two: { id: '00000000-0000-4000-9000-000000000002', label: 'Edificio A, Depto 102', building: 'A', apartment: '102' },
 } as const;
 
 export async function seed(db: Database): Promise<void> {
@@ -26,7 +26,11 @@ export async function seed(db: Database): Promise<void> {
       );
     }
     for (const [house, resident] of [[HOUSES.one, DEMO.residentA], [HOUSES.two, DEMO.residentB]] as const) {
-      await query('INSERT INTO houses (id, label) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [house.id, house.label]);
+      await query(
+        `INSERT INTO houses (id, label, building, apartment) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (id) DO UPDATE SET label = $2, building = $3, apartment = $4`,
+        [house.id, house.label, house.building, house.apartment],
+      );
       await query(
         `INSERT INTO house_members (house_id, user_id, relationship) VALUES ($1, $2, 'owner') ON CONFLICT DO NOTHING`,
         [house.id, resident.id],

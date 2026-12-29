@@ -2,14 +2,20 @@
   "name": "villas-manzanares",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/shared", "apps/api", "apps/web"],
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
   "scripts": {
     "setup": "node scripts/setup-env.js && npm run build:shared && npm run db:seed -w api",
     "build:shared": "npm run build -w @vm/shared",
     "dev:api": "npm run build:shared && npm run dev -w api",
-    "dev:web": "npm run start -w web",
+    "dev:web": "npm run build:shared && npm run start -w web",
     "test": "npm run build:shared && npm test -w api && npm test -w web -- --watch=false",
     "build": "npm run build:shared && npm run build -w api && npm run build -w web"
   },
-  "engines": { "node": ">=24.15" }
+  "engines": {
+    "node": ">=24.15"
+  }
 }

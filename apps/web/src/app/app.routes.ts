@@ -16,7 +16,7 @@ export const routes: Routes = [
   {
     path: 'admin',
     canActivate: [roleGuard('admin')],
-    loadComponent: () => import('./features/admin/admin-home').then((m) => m.AdminHome),
+    loadComponent: () => import('./features/admin/residents').then((m) => m.Residents),
   },
   { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
   { path: '**', redirectTo: '' },

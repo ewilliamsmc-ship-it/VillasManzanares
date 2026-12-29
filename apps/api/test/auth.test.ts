@@ -15,7 +15,7 @@ describe('autenticación', () => {
     const res = await login('VECINO1@villas.test');
     expect(res.status).toBe(200);
     expect(res.body.user.role).toBe('resident');
-    expect(res.body.user.houses).toEqual([HOUSES.one]);
+    expect(res.body.user.houses).toEqual([{ id: HOUSES.one.id, label: HOUSES.one.label }]);
   });
 
   it('entra con teléfono', async () => {

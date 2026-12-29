@@ -33,7 +33,7 @@ describe('validación en caseta', () => {
   it('autoriza un pase vigente, aun tecleado en minúsculas y sin guiones', async () => {
     const { id, code } = await newPass();
     const res = await post('validate', { code: code.replaceAll('-', '').toLowerCase() });
-    expect(res.body).toMatchObject({ result: 'granted', pass: { id, visitorName: 'Ana', houseLabel: 'Casa 1' }, hasOpenEntry: false });
+    expect(res.body).toMatchObject({ result: 'granted', pass: { id, visitorName: 'Ana', houseLabel: 'Edificio A, Depto 101' }, hasOpenEntry: false });
     expect(await logs(id)).toEqual([{ action: 'validate', result: 'granted' }]);
   });
 

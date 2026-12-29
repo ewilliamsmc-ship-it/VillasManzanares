@@ -15,6 +15,8 @@ npm run dev:web    # terminal 2: http://localhost:4200
 
 PGlite admite un solo proceso: detén la API antes de ejecutar `npm run setup` otra vez.
 
+Tras actualizar el código, `npm run dev:api` aplica las migraciones nuevas.
+
 ## Usuarios de prueba
 Contraseña de todos: `Manzanares2026!`
 
@@ -22,8 +24,8 @@ Contraseña de todos: `Manzanares2026!`
 | --- | --- | --- |
 | Administrador | admin@villas.test | 5500000001 |
 | Guardia | guardia@villas.test | 5500000002 |
-| Vecino (Casa 1) | vecino1@villas.test | 5500000003 |
-| Vecino (Casa 2) | vecino2@villas.test | 5500000004 |
+| Vecino (Edificio A, 101) | vecino1@villas.test | 5500000003 |
+| Vecino (Edificio A, 102) | vecino2@villas.test | 5500000004 |
 
 ## Probar la cámara desde un celular
 El navegador solo permite usar la cámara en `localhost` o con HTTPS. Con el celular en la misma red:
@@ -46,7 +48,7 @@ npm run build
 - Servir `apps/web/dist/web/browser` con HTTPS y dirigir `/api` a la API.
 - Si hay un proxy delante de la API, configurar `trust proxy` para que el límite de intentos use la IP real.
 - Definir cuánto tiempo se conservan los datos de visitantes.
-- No existe todavía un panel para dar de alta usuarios y casas.
+- El panel del administrador registra residentes, pero no permite editarlos, darlos de baja ni que cambien su contraseña.
 
 ## Documentos
 - [Requerimientos](requerimientos.md)

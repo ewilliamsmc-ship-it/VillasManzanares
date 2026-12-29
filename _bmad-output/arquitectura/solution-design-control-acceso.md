@@ -89,7 +89,7 @@ erDiagram
 | Tabla | Campos clave y restricciones |
 | --- | --- |
 | `users` | `full_name`, `email`, `phone`, `password_hash`, `role` (`admin`\|`resident`\|`guard`), `is_active`. Correo o teléfono obligatorio; ambos únicos (correo sin distinguir mayúsculas) |
-| `houses` | `label` único, `notes`, `is_active` |
+| `houses` | `label` único, `building` + `apartment` (únicos en conjunto), `notes`, `is_active` |
 | `house_members` | PK (`house_id`, `user_id`), `relationship` (`owner`\|`tenant`\|`family`) |
 | `visit_passes` | `house_id`, `created_by`, `visitor_name`, `visitor_plate`, `kind` (`temporary`\|`recurring`), `valid_from`, `valid_until`, `weekdays smallint[]` (1 = lunes), `daily_start time`, `daily_end time`, `code_hash` único, `code_version`, `revoked_at`, `revoked_by`. `valid_until > valid_from`; los recurrentes exigen días y horario con inicio < fin |
 | `access_logs` | `pass_id` (nulo si el código no existe), `guard_id`, `action` (`validate`\|`entry`\|`exit`), `result` (`granted`\|`not_yet_valid`\|`expired`\|`revoked`\|`outside_schedule`\|`unknown_code`), `occurred_at`. Solo inserción |
@@ -141,6 +141,7 @@ sequenceDiagram
 | Endpoint | Rol | Función |
 | --- | --- | --- |
 | `POST /auth/login`, `GET /auth/me` | Todos | Sesión |
+| `GET /residents`, `POST /residents` | Admin | Tabla y registro de residentes |
 | `GET /passes`, `POST /passes` | Vecino | Listar y crear |
 | `GET /passes/:id/code` | Vecino | Volver a mostrar el QR |
 | `POST /passes/:id/revoke` | Vecino, admin | Revocar |
