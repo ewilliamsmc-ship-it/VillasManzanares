@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import type { Database } from './db/database.js';
 import { HttpError } from './errors.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { passRoutes } from './modules/passes/routes.js';
 
 export interface AppOptions {
   db: Database;
@@ -11,7 +12,7 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-export function createApp({ db, jwtSecret }: AppOptions): Express {
+export function createApp({ db, jwtSecret, passCodeSecret, now = () => new Date() }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
@@ -21,6 +22,7 @@ export function createApp({ db, jwtSecret }: AppOptions): Express {
   });
 
   app.use('/api/auth', authRoutes(db, jwtSecret));
+  app.use('/api/passes', passRoutes({ db, jwtSecret, passCodeSecret, now }));
   app.use('/api', () => {
     throw new HttpError(404, 'No encontrado');
   });

@@ -19,7 +19,7 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
-const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Fecha y hora inválidas');
+const localDateTime = z.iso.datetime({ local: true, precision: -1, error: 'Fecha y hora inválidas' });
 const localDate = z.iso.date('Fecha inválida');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida');
 const passBase = {
