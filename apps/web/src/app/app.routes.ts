@@ -34,6 +34,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/finance/dues').then((m) => m.Dues),
   },
   {
+    path: 'cuotas/pago',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () => import('./features/finance/collections').then((m) => m.Collections),
+  },
+  {
     path: 'caja',
     canActivate: [roleGuard('admin')],
     loadComponent: () => import('./features/finance/cash').then((m) => m.Cash),

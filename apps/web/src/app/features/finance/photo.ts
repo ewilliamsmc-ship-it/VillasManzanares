@@ -13,3 +13,5 @@ export async function toJpeg(file: File, maxSide = 1600): Promise<string> {
   image.close();
   return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 }
+
+export const UNREADABLE_PHOTO = 'No se pudo leer la foto. Toma otra o elige una imagen JPG o PNG.';

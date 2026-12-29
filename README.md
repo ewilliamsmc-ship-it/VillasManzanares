@@ -1,6 +1,6 @@
 # Villas Manzanares
 
-PWA para administrar la privada. Incluye control de acceso por QR, registro de residentes, cuentas del equipo, cobro de cuotas en efectivo y caja con egresos; el resto de los módulos está modelado en la base de datos.
+PWA para administrar la privada. Incluye control de acceso por QR, registro de residentes, cuentas del equipo, cobro de cuotas en efectivo o por transferencia y caja con egresos; el resto de los módulos está modelado en la base de datos.
 
 ## Requisitos
 Node.js 24.15 o superior. No hace falta instalar PostgreSQL: en local se usa PGlite.
@@ -38,8 +38,13 @@ Son solo para desarrollo y se eliminan al liberar el sistema.
 1. El administrador configura el monto, la periodicidad y desde cuándo se cobra.
 2. Cada departamento debe desde el periodo en que se registra. Lo anterior se captura como «adeudo anterior», y un departamento vacío puede desactivarse.
 3. El guardia registra el efectivo y el administrador lo aprueba o rechaza.
+4. El vecino (o el guardia) también puede subir la foto de una transferencia; el administrador la revisa antes de aprobarla.
+5. El administrador también registra pagos, en «Cuotas» → «Registrar un pago»; quedan aprobados de una vez.
+6. Los pagos por adelantado se hacen en caseta o con la mesa directiva, no desde la app del vecino: periodos completos, después de todo lo que se debe, hasta 12 a la vez y al monto vigente. Si se rechaza el cobro, lo que aún no empieza deja de deberse y lo ya iniciado se debe al monto del adelanto.
 
-Todavía no hay comprobantes de transferencia, pagos adelantados, cuotas extraordinarias ni corte de caja.
+Todavía no hay cuotas extraordinarias ni corte de caja.
+
+El administrador captura en «Cuotas» el banco, titular y CLABE; el vecino los ve al pagar por transferencia. Cada cambio de cuenta queda guardado con quién y cuándo.
 
 ## Caja
 - El administrador captura una sola vez el saldo inicial; después registra egresos con foto del comprobante. Un egreso no se borra: se cancela con un motivo.

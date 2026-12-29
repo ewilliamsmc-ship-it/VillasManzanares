@@ -24,11 +24,17 @@ El usuario aprobó estas reglas el 2026-12-29 ("va"). Amplían [cuotas y pagos](
 ### 2. Transferencias
 
 - El vecino o el guardia suben la foto del comprobante y eligen los periodos.
+- El administrador captura banco, titular y CLABE; el vecino los ve al pagar (aprobado el 2026-12-29).
+- Cada cambio de cuenta se conserva con quién y cuándo; el administrador ve el último (aprobado el 2026-12-29).
 - El administrador aprueba o rechaza, como con el efectivo. Al aprobar se registra el ingreso.
 
 ### 3. Adelantados y cuotas extraordinarias
 
 - El adelanto cubre los siguientes periodos, después de los adeudos.
+- Los adelantos se cobran solo en caseta o con el administrador (pedido el 2026-12-29). El vecino no adelanta desde la app.
+- El administrador registra pagos y quedan aprobados de una vez. `[SUPUESTO]` No requieren una segunda persona.
+- `[SUPUESTO]` Al rechazar un cobro con adelantos, los periodos que aún no empiezan dejan de deberse.
+- Los periodos ya iniciados se siguen debiendo al monto del adelanto (aprobado el 2026-12-29).
 - `[SUPUESTO]` Se adelantan como máximo 12 periodos, al monto vigente, y un cambio posterior de monto no los afecta.
 - La cuota extraordinaria tiene nombre, monto y fecha límite, y alcanza a los departamentos activos en ese momento.
 

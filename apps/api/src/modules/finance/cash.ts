@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { Router } from 'express';
 import {
   cancelExpenseSchema,
@@ -15,6 +13,7 @@ import type { Database, Query } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
 import { idParam } from '../../request.js';
 import { requireRole, sessionUser } from '../auth/session.js';
+import { sendReceipt, withReceipt } from './receipts.js';
 
 interface Options {
   db: Database;
@@ -23,17 +22,8 @@ interface Options {
   now: () => Date;
 }
 
-const MAX_RECEIPT = 5 * 1024 * 1024;
 const localDay = (instant: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE }).format(instant);
 const notFound = () => new HttpError(404, 'Egreso no encontrado');
-
-/** La app siempre envía JPEG; se comprueba el contenido, no lo que diga el cliente. */
-function decodeReceipt(base64: string): Buffer {
-  const file = Buffer.from(base64, 'base64');
-  if (file[0] !== 0xff || file[1] !== 0xd8 || file[2] !== 0xff) throw new HttpError(400, 'El comprobante debe ser una foto');
-  if (file.length > MAX_RECEIPT) throw new HttpError(400, 'La foto es demasiado grande');
-  return file;
-}
 
 async function readOpening(query: Query) {
   const [row] = await query<{ amount: number; date: string }>(
@@ -115,13 +105,9 @@ export function cashRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router 
   router.post('/expenses', admin, async (req, res) => {
     const body = expenseSchema.parse(req.body);
     if (body.date > localDay(now())) throw new HttpError(400, 'La fecha no puede ser futura');
-    const receipt = decodeReceipt(body.receipt);
     const id = randomUUID();
-    const name = `${id}.jpg`;
-    await mkdir(uploadsDir, { recursive: true });
-    await writeFile(join(uploadsDir, name), receipt);
-    try {
-      await db.asUser(sessionUser(req).id, async (q) => {
+    await withReceipt(uploadsDir, body.receipt, id, (name) =>
+      db.asUser(sessionUser(req).id, async (q) => {
         const opening = await readOpening(q);
         if (!opening) throw new HttpError(409, 'Primero captura el saldo inicial');
         if (body.date < opening.date) throw new HttpError(400, 'La fecha es anterior al saldo inicial');
@@ -130,11 +116,8 @@ export function cashRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router 
            VALUES ($1, 'expense', $2, $3, $4, $5, app_user_id(), $6)`,
           [id, body.category, body.amount, body.concept, body.date, name],
         );
-      });
-    } catch (error) {
-      await rm(join(uploadsDir, name), { force: true });
-      throw error;
-    }
+      }),
+    );
     res.status(201).json({ id });
   });
 
@@ -147,8 +130,7 @@ export function cashRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router 
       ),
     );
     if (!row) throw notFound();
-    // La carpeta puede estar dentro de una oculta (.uploads).
-    res.sendFile(resolve(uploadsDir, row.receipt_path), { dotfiles: 'allow' });
+    sendReceipt(res, uploadsDir, row.receipt_path);
   });
 
   router.post('/expenses/:id/cancel', admin, async (req, res) => {

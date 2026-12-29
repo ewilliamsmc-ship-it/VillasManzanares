@@ -85,7 +85,7 @@ describe('cuotas y pagos', () => {
     const [first] = await open();
     expect((await api('put', 'fee', guard, fee)).status).toBe(403);
     expect((await api('get', 'houses', resident)).status).toBe(403);
-    expect((await api('post', 'payments', admin, { houseId: HOUSES.one.id, chargeIds: [first.id] })).status).toBe(403);
+    expect((await api('post', 'payments', resident, { houseId: HOUSES.one.id, chargeIds: [first.id] })).status).toBe(400);
     expect((await api('post', `charges/${first.id}/cancel`, guard)).status).toBe(403);
   });
 

@@ -116,7 +116,7 @@ La API abre cada petición en una transacción, ejecuta `SET LOCAL ROLE app_user
 | `access_logs` | Lee | Lee los de pases de su casa | Lee e inserta a su nombre |
 | `patrol_logs` | Lee | Nada | Lee e inserta a su nombre |
 | `fees` | Todo | Lee | Lee |
-| `charges`, `payments`, `payment_charges` | Todo | Lee los de su casa; envía pagos | Lee; envía pagos en efectivo |
+| `charges`, `payments`, `payment_charges` | Todo | Lee los de su casa; envía pagos | Lee; envía pagos en efectivo o transferencia |
 | `ledger_entries` | Todo | Lee (transparencia) | Nada |
 | `announcements`, `polls`, `poll_options` | Todo | Lee | Lee avisos |
 | `votes` | Lee | Vota por su casa con la encuesta abierta | Nada |
@@ -151,6 +151,11 @@ sequenceDiagram
 | `GET /finance/report?month=AAAA-MM` | Admin, vecino | Ingresos, egresos y saldo del mes |
 | `POST /finance/opening`, `POST /finance/expenses` | Admin | Saldo inicial y egresos con foto |
 | `GET /finance/expenses/:id/receipt`, `POST .../cancel` | Admin | Comprobante y cancelación |
+| `POST /finance/payments` | Admin, guardia, vecino | Efectivo (admin, guardia) o transferencia con foto. Adelantos: solo admin y guardia. Lo del admin queda aprobado |
+| `GET /finance/houses/:id/advance` | Admin, guardia | Periodos que se pueden pagar por adelantado |
+| `GET /finance/payments/mine` | Vecino | Estado de sus transferencias |
+| `GET /finance/payments/:id/receipt` | Admin | Comprobante de la transferencia |
+| `GET /finance/account`, `PUT` | Admin, vecino (leer); admin (cambiar) | Cuenta para transferencias |
 | `GET /passes`, `POST /passes` | Vecino | Listar y crear |
 | `GET /passes/:id/code` | Vecino | Volver a mostrar el QR |
 | `POST /passes/:id/revoke` | Vecino, admin | Revocar |

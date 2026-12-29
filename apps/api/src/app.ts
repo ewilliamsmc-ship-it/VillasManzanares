@@ -23,8 +23,9 @@ export interface AppOptions {
 export function createApp({ db, jwtSecret, passCodeSecret, uploadsDir, now = () => new Date() }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
-  // Solo el alta de egresos admite una foto, y la sesión se comprueba antes de leerla.
+  // Solo egresos y pagos admiten una foto, y la sesión se comprueba antes de leerla.
   app.post('/api/finance/expenses', requireRole(db, jwtSecret, 'admin'), express.json({ limit: '7mb' }));
+  app.post('/api/finance/payments', requireRole(db, jwtSecret, 'admin', 'guard', 'resident'), express.json({ limit: '7mb' }));
   app.use(express.json({ limit: '10kb' }));
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -35,7 +36,7 @@ export function createApp({ db, jwtSecret, passCodeSecret, uploadsDir, now = () 
   app.use('/api/passes', passRoutes({ db, jwtSecret, passCodeSecret, now }));
   app.use('/api/access', accessRoutes({ db, jwtSecret, now }));
   app.use('/api/residents', residentRoutes(db, jwtSecret, now));
-  app.use('/api/finance', financeRoutes({ db, jwtSecret, now }));
+  app.use('/api/finance', financeRoutes({ db, jwtSecret, uploadsDir, now }));
   app.use('/api/finance', cashRoutes({ db, jwtSecret, uploadsDir, now }));
   app.use('/api/accounts', accountRoutes(db, jwtSecret));
   app.use('/api', () => {

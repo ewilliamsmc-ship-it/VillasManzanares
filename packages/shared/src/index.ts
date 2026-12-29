@@ -160,7 +160,30 @@ export const previousDebtSchema = z.object({
   amount: feeSchema.shape.amount,
   date: z.iso.date('Elige la fecha del adeudo'),
 });
-export const submitPaymentSchema = z.object({ houseId: z.uuid(), chargeIds: z.array(z.uuid()).min(1).max(120) });
+export const submitPaymentSchema = z
+  .object({
+    houseId: z.uuid(),
+    chargeIds: z.array(z.uuid()).max(120),
+    /** Periodos por adelantado, después de todo lo que se debe. Solo caseta y mesa directiva. */
+    advance: z.number().int().min(0).max(12).default(0),
+    /** Con adelantos: el primer periodo adelantado y el total que vio quien cobra. */
+    advanceFrom: z.iso.date().optional(),
+    total: z.number().positive().optional(),
+    /** Se repite al reintentar el mismo cobro, para no registrarlo dos veces. */
+    requestId: z.uuid().optional(),
+    /** Foto JPEG en base64. Si viene, el pago es una transferencia. */
+    receipt: z.string().min(1).optional(),
+  })
+  .refine((data) => data.chargeIds.length + data.advance > 0, { message: 'Elige qué periodos se pagan' })
+  .refine((data) => !data.advance || (data.advanceFrom && data.total && data.requestId), {
+    message: 'Faltan datos del adelanto. Actualiza la aplicación',
+  });
+export type SubmitPayment = z.input<typeof submitPaymentSchema>;
+export interface UpcomingPeriod {
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+}
 export const rejectPaymentSchema = z.object({ reason: z.string().trim().min(3, 'Escribe el motivo').max(200) });
 
 export type FeeRequest = z.infer<typeof feeSchema>;
@@ -197,6 +220,17 @@ export interface Payment {
   periods: number;
   firstPeriod: string;
   lastPeriod: string;
+  submittedAt: string;
+  method: PaymentMethod;
+}
+export type PaymentMethod = 'cash' | 'transfer';
+/** Una transferencia vista por el vecino. */
+export interface MyPayment {
+  id: string;
+  houseLabel: string;
+  amount: number;
+  status: 'submitted' | 'approved' | 'rejected';
+  rejectionReason: string | null;
   submittedAt: string;
 }
 
@@ -273,3 +307,22 @@ export interface CashReport {
   income: { category: string; count: number; total: number }[];
   expenses: Expense[];
 }
+
+/** El último dígito de una CLABE verifica los otros 17. */
+function validClabe(clabe: string): boolean {
+  const sum = [...clabe.slice(0, 17)].reduce((total, digit, i) => total + ((Number(digit) * [3, 7, 1][i % 3]) % 10), 0);
+  return (10 - (sum % 10)) % 10 === Number(clabe[17]);
+}
+export const bankAccountSchema = z.object({
+  bank: z.string().trim().min(2, 'Escribe el banco').max(60),
+  holder: z.string().trim().min(3, 'Escribe el titular').max(120),
+  clabe: z
+    .string()
+    .transform((value) => value.replace(/\s/g, ''))
+    .pipe(z.string().regex(/^\d{18}$/, 'La CLABE tiene 18 dígitos').refine(validClabe, 'Revisa la CLABE: algún dígito está mal')),
+});
+export type BankAccount = z.infer<typeof bankAccountSchema> & {
+  /** Último cambio; solo se envía al administrador. */
+  updatedAt?: string;
+  updatedBy?: string;
+};

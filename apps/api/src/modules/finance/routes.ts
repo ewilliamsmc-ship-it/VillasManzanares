@@ -2,23 +2,29 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  bankAccountSchema,
   feeSchema,
   previousDebtSchema,
   rejectPaymentSchema,
   submitPaymentSchema,
   TIME_ZONE,
+  type BankAccount,
   type Charge,
   type Fee,
   type HouseBalance,
+  type MyPayment,
   type Payment,
+  type UpcomingPeriod,
 } from '@vm/shared';
 import type { Database, Query } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
 import { requireRole, sessionUser } from '../auth/session.js';
+import { sendReceipt, withReceipt } from './receipts.js';
 
 interface Options {
   db: Database;
   jwtSecret: string;
+  uploadsDir: string;
   now: () => Date;
 }
 
@@ -44,11 +50,11 @@ const id = (value: unknown, what: string) => {
 
 const generate = (query: Query, at: Date) => query(`SELECT generate_charges(${today('$1')})`, [at]);
 
-/** Serializa los movimientos de una casa. */
+/** Serializa los movimientos de una casa; el id puede llegar en mayúsculas. */
 const lockHouse = (query: Query, houseId: string) =>
-  query('SELECT pg_advisory_xact_lock(hashtext($1))', [`dues:${houseId}`]);
+  query('SELECT pg_advisory_xact_lock(hashtext($1))', [`dues:${houseId.toLowerCase()}`]);
 
-export function financeRoutes({ db, jwtSecret, now }: Options): Router {
+export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router {
   const router = Router();
   const admin = requireRole(db, jwtSecret, 'admin');
   const guard = requireRole(db, jwtSecret, 'guard');
@@ -110,6 +116,35 @@ export function financeRoutes({ db, jwtSecret, now }: Options): Router {
     res.json({ fee });
   });
 
+  /** Solo el administrador ve quién hizo el último cambio. */
+  const readAccount = async (q: Query, audit: boolean): Promise<BankAccount | null> => {
+    const [account] = await q<BankAccount>(
+      audit
+        ? `SELECT a.bank, a.holder, a.clabe, a.updated_at AS "updatedAt", u.full_name AS "updatedBy"
+           FROM bank_account_history a JOIN users u ON u.id = a.updated_by ORDER BY a.id DESC LIMIT 1`
+        : 'SELECT bank, holder, clabe FROM bank_account_history ORDER BY id DESC LIMIT 1',
+    );
+    return account ?? null;
+  };
+
+  router.get('/account', requireRole(db, jwtSecret, 'admin', 'resident'), async (req, res) => {
+    const { id: userId, role } = sessionUser(req);
+    res.json({ account: await db.asUser(userId, (q) => readAccount(q, role === 'admin')) });
+  });
+
+  router.put('/account', admin, async (req, res) => {
+    const { bank, holder, clabe } = bankAccountSchema.parse(req.body);
+    const account = await db.asUser(sessionUser(req).id, async (q) => {
+      await q('INSERT INTO bank_account_history (bank, holder, clabe, updated_by) VALUES ($1, $2, $3, app_user_id())', [
+        bank,
+        holder,
+        clabe,
+      ]);
+      return readAccount(q, true);
+    });
+    res.json({ account });
+  });
+
   router.get('/houses', staff, async (req, res) => {
     const rows = await db.asUser(sessionUser(req).id, async (q) => {
       const at = now();
@@ -140,6 +175,20 @@ export function financeRoutes({ db, jwtSecret, now }: Options): Router {
       const at = now();
       await generate(q, at);
       return q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [at, houseId]);
+    });
+    res.json(rows);
+  });
+
+  router.get('/houses/:id/advance', staff, async (req, res) => {
+    const houseId = id(req.params['id'], 'Departamento');
+    const rows = await db.asUser(sessionUser(req).id, async (q) => {
+      const at = now();
+      await generate(q, at);
+      return q<UpcomingPeriod>(
+        `SELECT period_start::text AS "periodStart", period_end::text AS "periodEnd", amount::float8 AS amount
+         FROM upcoming_periods($1, ${today('$2')})`,
+        [houseId, at],
+      );
     });
     res.json(rows);
   });
@@ -187,29 +236,83 @@ export function financeRoutes({ db, jwtSecret, now }: Options): Router {
     res.status(204).end();
   });
 
-  router.post('/payments', guard, async (req, res) => {
-    const { houseId, chargeIds } = submitPaymentSchema.parse(req.body);
+  /**
+   * Con comprobante es una transferencia; sin él, efectivo en caseta o con la mesa directiva.
+   * Lo que registra el administrador queda aprobado de una vez.
+   */
+  router.post('/payments', requireRole(db, jwtSecret, 'admin', 'guard', 'resident'), async (req, res) => {
+    const { houseId, chargeIds, advance, advanceFrom, total, requestId, receipt } = submitPaymentSchema.parse(req.body);
+    const user = sessionUser(req);
+    if (user.role === 'resident') {
+      if (advance) throw new HttpError(403, 'Los pagos por adelantado se hacen en caseta o con la mesa directiva');
+      if (!receipt) throw new HttpError(400, 'Agrega la foto del comprobante');
+    }
     const paymentId = randomUUID();
-    await db.asUser(sessionUser(req).id, async (q) => {
+    const save = (receiptName: string | null) => db.asUser(user.id, async (q) => {
       await lockHouse(q, houseId);
-      const open = (await q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [now(), houseId]))
-        .filter((c) => c.status === 'pending')
-        .slice(0, chargeIds.length);
-      // Deben ser exactamente los más antiguos sin cobrar; un segundo toque ya no coincide.
+      if (requestId && (await q('SELECT 1 FROM payments WHERE request_id = $1', [requestId])).length) {
+        throw new HttpError(409, 'Este cobro ya se había registrado. Revisa el adeudo antes de cobrar de nuevo');
+      }
+      const at = now();
+      await generate(q, at);
+      const owed = (await q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [at, houseId])).filter(
+        (c) => c.status === 'pending',
+      );
+      // Deben ser exactamente los más antiguos sin cobrar.
+      // Para adelantar hay que cubrir antes todo lo que se debe.
+      const open = advance ? owed : owed.slice(0, chargeIds.length);
       const matches = open.length === chargeIds.length && open.every((c) => chargeIds.includes(c.id));
       if (!matches) throw new HttpError(409, 'El adeudo cambió. Revisa los periodos antes de cobrar');
+      const paid = [...chargeIds];
+      if (advance) {
+        const added = await q<{ id: string }>(`SELECT add_advance_charges($1, ${today('$2')}, $3) AS id`, [houseId, at, advance]);
+        if (added.length !== advance) throw new HttpError(409, 'No se pueden adelantar tantos periodos');
+        paid.push(...added.map((row) => row.id));
+        // Se registra solo lo que vio quien cobra: mismos periodos y mismo total.
+        const [seen] = await q<{ from: string; total: number }>(
+          `SELECT min(period_start) FILTER (WHERE advance)::text AS "from", sum(amount)::float8 AS total
+           FROM charges WHERE id = ANY($1::uuid[])`,
+          [paid],
+        );
+        if (seen.from !== advanceFrom || Math.round(seen.total * 100) !== Math.round(total! * 100)) {
+          throw new HttpError(409, 'La cuota o el adeudo cambió. Revisa los periodos y el total antes de cobrar');
+        }
+      }
       await q(
-        `INSERT INTO payments (id, house_id, submitted_by, amount, method)
-         SELECT $1, $2, app_user_id(), sum(amount), 'cash' FROM charges WHERE id = ANY($3::uuid[])`,
-        [paymentId, houseId, chargeIds],
+        `INSERT INTO payments (id, house_id, submitted_by, amount, method, receipt_path, request_id)
+         SELECT $1, $2, app_user_id(), sum(amount), $4, $5, $6 FROM charges WHERE id = ANY($3::uuid[])`,
+        [paymentId, houseId, paid, receiptName ? 'transfer' : 'cash', receiptName, requestId ?? null],
       );
       await q(
         `INSERT INTO payment_charges (payment_id, charge_id, amount)
          SELECT $1, id, amount FROM charges WHERE id = ANY($2::uuid[])`,
-        [paymentId, chargeIds],
+        [paymentId, paid],
       );
+      if (user.role === 'admin') await approve(q, paymentId);
     });
+    await (receipt ? withReceipt(uploadsDir, receipt, paymentId, save) : save(null));
     res.status(201).json({ id: paymentId });
+  });
+
+  router.get('/payments/mine', requireRole(db, jwtSecret, 'resident'), async (req, res) => {
+    const rows = await db.asUser(sessionUser(req).id, (q) =>
+      q<MyPayment>(
+        `SELECT p.id, h.label AS "houseLabel", p.amount::float8 AS amount, p.status,
+           p.rejection_reason AS "rejectionReason", p.created_at AS "submittedAt"
+         FROM payments p JOIN houses h ON h.id = p.house_id
+         WHERE p.method = 'transfer' ORDER BY p.created_at DESC LIMIT 5`,
+      ),
+    );
+    res.json(rows);
+  });
+
+  router.get('/payments/:id/receipt', admin, async (req, res) => {
+    const paymentId = id(req.params['id'], 'Pago');
+    const [row] = await db.asUser(sessionUser(req).id, (q) =>
+      q<{ receipt_path: string }>('SELECT receipt_path FROM payments WHERE id = $1 AND receipt_path IS NOT NULL', [paymentId]),
+    );
+    if (!row) throw new HttpError(404, 'Pago no encontrado');
+    sendReceipt(res, uploadsDir, row.receipt_path);
   });
 
   router.get('/payments', admin, async (req, res) => {
@@ -217,7 +320,7 @@ export function financeRoutes({ db, jwtSecret, now }: Options): Router {
       q<Payment>(
         `SELECT p.id, h.label AS "houseLabel", p.amount::float8 AS amount, count(*)::int AS periods,
            min(c.period_start)::text AS "firstPeriod", max(c.period_end)::text AS "lastPeriod",
-           p.created_at AS "submittedAt"
+           p.created_at AS "submittedAt", p.method
          FROM payments p JOIN houses h ON h.id = p.house_id
          JOIN payment_charges pc ON pc.payment_id = p.id JOIN charges c ON c.id = pc.charge_id
          WHERE p.status = 'submitted'
@@ -241,28 +344,52 @@ export function financeRoutes({ db, jwtSecret, now }: Options): Router {
     return updated;
   }
 
+  async function approve(q: Query, paymentId: string) {
+    const { amount } = await review(q, paymentId, 'approved', null);
+    const [{ linked }] = await q<{ linked: number }>(
+      'SELECT count(*)::int AS linked FROM payment_charges WHERE payment_id = $1',
+      [paymentId],
+    );
+    const paid = await q(
+      `UPDATE charges SET status = 'paid'
+       WHERE status = 'pending' AND id IN (SELECT charge_id FROM payment_charges WHERE payment_id = $1)
+       RETURNING id`,
+      [paymentId],
+    );
+    // Si alguno ya no se debe, aprobar sumaría dinero dos veces.
+    if (paid.length !== linked) throw new HttpError(409, 'Algún periodo ya no está pendiente. Rechaza este cobro');
+    await q(
+      `INSERT INTO ledger_entries (kind, category, amount, payment_id, entry_date, recorded_by)
+       VALUES ('income', 'Cuota de vigilancia', $1, $2, ${today('$3')}, app_user_id())`,
+      [amount, paymentId, now()],
+    );
+  }
+
   router.post('/payments/:id/approve', admin, async (req, res) => {
     const paymentId = id(req.params['id'], 'Pago');
-    await db.asUser(sessionUser(req).id, async (q) => {
-      const { amount } = await review(q, paymentId, 'approved', null);
-      await q(
-        `UPDATE charges SET status = 'paid'
-         WHERE id IN (SELECT charge_id FROM payment_charges WHERE payment_id = $1)`,
-        [paymentId],
-      );
-      await q(
-        `INSERT INTO ledger_entries (kind, category, amount, payment_id, entry_date, recorded_by)
-         VALUES ('income', 'Cuota de vigilancia', $1, $2, ${today('$3')}, app_user_id())`,
-        [amount, paymentId, now()],
-      );
-    });
+    await db.asUser(sessionUser(req).id, (q) => approve(q, paymentId));
     res.status(204).end();
   });
 
   router.post('/payments/:id/reject', admin, async (req, res) => {
     const paymentId = id(req.params['id'], 'Pago');
     const { reason } = rejectPaymentSchema.parse(req.body);
-    await db.asUser(sessionUser(req).id, (q) => review(q, paymentId, 'rejected', reason));
+    await db.asUser(sessionUser(req).id, async (q) => {
+      await review(q, paymentId, 'rejected', reason);
+      // Lo ya iniciado se sigue debiendo, al monto del adelanto; lo que aún no empieza se quita.
+      await q(
+        `UPDATE charges SET advance = false WHERE advance AND status = 'pending' AND period_start <= ${today('$2')}
+         AND id IN (SELECT charge_id FROM payment_charges WHERE payment_id = $1)`,
+        [paymentId, now()],
+      );
+      const removed = await q<{ charge_id: string }>(
+        `DELETE FROM payment_charges pc USING charges c
+         WHERE pc.payment_id = $1 AND c.id = pc.charge_id AND c.advance AND c.status = 'pending'
+         RETURNING pc.charge_id`,
+        [paymentId],
+      );
+      await q('DELETE FROM charges WHERE id = ANY($1::uuid[])', [removed.map((row) => row.charge_id)]);
+    });
     res.status(204).end();
   });
 

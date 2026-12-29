@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { CashReport, Charge, ExpenseRequest, Fee, FeeRequest, HouseBalance, OpeningRequest, Payment } from '@vm/shared';
+import type { BankAccount, CashReport, Charge, ExpenseRequest, Fee, FeeRequest, HouseBalance, MyPayment, OpeningRequest, Payment, SubmitPayment, UpcomingPeriod } from '@vm/shared';
 import { firstValueFrom } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
@@ -29,8 +29,28 @@ export class FinanceService {
   deactivateHouse(houseId: string) {
     return firstValueFrom(this.http.post<void>(`${this.base}/houses/${houseId}/deactivate`, {}));
   }
-  pay(houseId: string, chargeIds: string[]) {
-    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/payments`, { houseId, chargeIds }));
+  upcoming(houseId: string) {
+    return firstValueFrom(this.http.get<UpcomingPeriod[]>(`${this.base}/houses/${houseId}/advance`));
+  }
+  pay(
+    houseId: string,
+    chargeIds: string[],
+    receipt?: string,
+    extra: Pick<SubmitPayment, 'advance' | 'advanceFrom' | 'total' | 'requestId'> = {},
+  ) {
+    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/payments`, { houseId, chargeIds, receipt, ...extra }));
+  }
+  account() {
+    return firstValueFrom(this.http.get<{ account: BankAccount | null }>(`${this.base}/account`));
+  }
+  saveAccount(account: BankAccount) {
+    return firstValueFrom(this.http.put<{ account: BankAccount }>(`${this.base}/account`, account));
+  }
+  myPayments() {
+    return firstValueFrom(this.http.get<MyPayment[]>(`${this.base}/payments/mine`));
+  }
+  paymentReceipt(id: string) {
+    return firstValueFrom(this.http.get(`${this.base}/payments/${id}/receipt`, { responseType: 'blob' }));
   }
   payments() {
     return firstValueFrom(this.http.get<Payment[]>(`${this.base}/payments`));

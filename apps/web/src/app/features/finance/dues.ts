@@ -3,17 +3,20 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { feeSchema, previousDebtSchema, type Charge, type Fee, type Frequency, type HouseBalance, type Payment } from '@vm/shared';
 import { errorMessage } from '../../core/error-message';
 import { describeCharge, describePeriod, formatMoney, localInput } from '../../core/format';
 import { Page } from '../../shared/page';
+import { AccountCard } from './account-card';
 import { FinanceService } from './finance.service';
+import { ReceiptViewer } from './receipt-viewer';
 
 const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Quincenal', monthly: 'Mensual' };
 
 @Component({
   selector: 'app-dues',
-  imports: [Page, FormsModule, MatButtonModule, MatInputModule, MatSelectModule],
+  imports: [Page, ReceiptViewer, AccountCard, FormsModule, RouterLink, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page title="Cuotas">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
@@ -62,11 +65,19 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
           </section>
         }
 
+        <app-account-card />
+
+        <a matButton="filled" routerLink="/cuotas/pago" class="w-full">Registrar un pago</a>
+
         <h2 class="text-lg font-bold">Cobros por aprobar ({{ payments().length }})</h2>
         @for (payment of payments(); track payment.id) {
           <article class="card space-y-2">
             <p class="flex justify-between font-bold"><span>{{ payment.houseLabel }}</span><span>{{ money(payment.amount) }}</span></p>
             <p class="text-sm">{{ payment.periods }} {{ payment.periods === 1 ? 'periodo' : 'periodos' }}: {{ period(payment.firstPeriod, payment.lastPeriod) }}</p>
+            <p class="text-sm font-semibold">{{ payment.method === 'transfer' ? 'Transferencia' : 'Efectivo en caseta' }}</p>
+            @if (payment.method === 'transfer') {
+              <app-receipt-viewer [load]="receiptOf(payment.id)" [alt]="'Comprobante de ' + payment.houseLabel" />
+            }
             @if (rejecting() === payment.id) {
               <mat-form-field>
                 <mat-label>Motivo del rechazo</mat-label>
@@ -176,6 +187,8 @@ export class Dues implements OnInit {
   protected readonly busy = signal(false);
   protected readonly editing = signal(false);
   protected readonly expanded = signal('');
+  /** Una función estable por renglón para el visor. */
+  protected readonly receiptOf = (id: string) => () => this.finance.paymentReceipt(id);
   protected readonly rejecting = signal('');
   protected readonly cancelling = signal('');
   protected readonly reason = signal('');
