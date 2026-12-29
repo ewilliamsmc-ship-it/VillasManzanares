@@ -1,0 +1,35 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Cada persona entra con su rol"
+description = "Base del proyecto, esquema con RLS y login; vecino y guardia llegan a su pantalla."
+verify = "Con usuarios de prueba, vecino y guardia inician sesión y ven pantallas distintas."
+covers = ["E01-REQ-01", "E01-REQ-02"]
+invariants = ["INV-2"]
+after = []
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "El vecino genera y revoca pases QR"
+description = "El vecino crea pases temporales o recurrentes, muestra y comparte el QR y lo revoca."
+verify = "Un vecino crea un pase, ve su QR, lo revoca y no ve pases de otra casa."
+covers = ["E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06"]
+invariants = ["INV-2", "INV-4"]
+after = [1]
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "El guardia valida el acceso"
+description = "El guardia escanea o teclea el código, ve el resultado y registra entrada o salida."
+verify = "Un pase vigente se autoriza y uno revocado o vencido se rechaza, ambos en bitácora."
+covers = ["E01-REQ-07", "E01-REQ-08", "E01-REQ-09"]
+invariants = ["INV-1", "INV-3"]
+after = [2]
+risk = "high"
+refine = true
