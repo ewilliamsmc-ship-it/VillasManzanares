@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+z.config(z.locales.es());
+
 export const TIME_ZONE = 'America/Mexico_City';
 
 export type Role = 'admin' | 'resident' | 'guard';
@@ -15,11 +17,13 @@ export type AccessResult =
   | 'unknown_code';
 
 export const loginSchema = z.object({
-  identifier: z.string().trim().min(3).max(120),
-  password: z.string().min(1).max(200),
+  identifier: z.string().trim().min(3, 'Escribe tu correo o teléfono').max(120),
+  password: z.string().min(1, 'Escribe tu contraseña').max(200),
 });
 
-const localDateTime = z.iso.datetime({ local: true, precision: -1, error: 'Fecha y hora inválidas' });
+const localDateTime = z.iso.datetime({ local: true, precision: -1, error: 'Fecha y hora inválidas' })
+  // Sin zona ni segundos: el servidor la interpreta como hora local.
+  .length(16, 'Fecha y hora inválidas');
 const localDate = z.iso.date('Fecha inválida');
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida');
 const passBase = {

@@ -43,6 +43,41 @@ describe('validación en caseta', () => {
     expect((await post('validate', { code })).body.result).toBe('not_yet_valid');
     ctx.clock.now = new Date('2026-03-03T01:00:00Z');
     expect((await post('validate', { code })).body.result).toBe('expired');
+    ctx.clock.now = START;
+    const { id, code: other } = await newPass();
+    ctx.clock.now = new Date('2026-03-03T01:00:00Z');
+    await post('validate', { code: other });
+    expect(await logs(id)).toEqual([{ action: 'validate', result: 'expired' }]);
+  });
+
+  it('informa fuera de horario y lo deja en bitácora', async () => {
+    const pass = await request(ctx.app).post('/api/passes').set('Authorization', resident).send({
+      kind: 'recurring', houseId: HOUSES.one.id, visitorName: 'Jardinero', fromDate: '2026-03-02',
+      untilDate: '2026-03-31', weekdays: [2], dailyStart: '08:00', dailyEnd: '14:00',
+    });
+    const { body } = await request(ctx.app).get(`/api/passes/${pass.body.id}/code`).set('Authorization', resident);
+    expect((await post('validate', { code: body.code })).body.result).toBe('outside_schedule');
+    expect(await logs(pass.body.id)).toEqual([{ action: 'validate', result: 'outside_schedule' }]);
+  });
+
+  it.each([
+    ['la casa se desactiva', 'UPDATE houses SET is_active = false', 'UPDATE houses SET is_active = true'],
+    ['quien lo creó se desactiva', "UPDATE users SET is_active = false WHERE role = 'resident'", 'UPDATE users SET is_active = true'],
+  ])('deja de autorizar cuando %s', async (_case, disable, restore) => {
+    const { code } = await newPass();
+    await ctx.db.asOwner((q) => q(disable));
+    expect((await post('validate', { code })).body.result).toBe('revoked');
+    await ctx.db.asOwner((q) => q(restore));
+    expect((await post('validate', { code })).body.result).toBe('granted');
+  });
+
+  it('el guardia no lee datos de contacto y una revocación no se deshace', async () => {
+    expect(await ctx.db.asUser(DEMO.guard.id, (q) => q('SELECT id FROM users'))).toHaveLength(1);
+    const { id } = await newPass();
+    await request(ctx.app).post(`/api/passes/${id}/revoke`).set('Authorization', resident);
+    const undone = await ctx.db.asUser(DEMO.residentA.id, (q) =>
+      q('UPDATE visit_passes SET revoked_at = NULL, revoked_by = app_user_id() WHERE id = $1 RETURNING id', [id]));
+    expect(undone).toEqual([]);
   });
 
   it('registra códigos desconocidos', async () => {

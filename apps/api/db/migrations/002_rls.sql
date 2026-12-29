@@ -18,14 +18,22 @@ CREATE FUNCTION app_house_ids() RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY 
 $$ SELECT m.house_id FROM house_members m JOIN users u ON u.id = m.user_id
    WHERE m.user_id = app_user_id() AND u.is_active AND u.role = 'resident' $$;
 
+-- Un pase deja de servir si la casa o quien lo creó ya no están activos.
+CREATE FUNCTION pass_enabled(p_house uuid, p_creator uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS
+$$ SELECT EXISTS (
+     SELECT 1 FROM houses h JOIN users u ON u.id = p_creator
+     WHERE h.id = p_house AND h.is_active AND u.is_active
+       AND (u.role = 'admin' OR EXISTS (SELECT 1 FROM house_members m WHERE m.house_id = h.id AND m.user_id = u.id))) $$;
+
 CREATE FUNCTION auth_lookup(p_identifier text)
 RETURNS TABLE (id uuid, password_hash text, is_active boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS
 $$ SELECT u.id, u.password_hash, u.is_active FROM users u
    WHERE lower(u.email) = lower(p_identifier) OR u.phone = p_identifier LIMIT 1 $$;
 
-REVOKE ALL ON FUNCTION auth_lookup(text), app_role(), app_house_ids() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth_lookup(text), app_role(), app_house_ids() TO app_user;
+REVOKE ALL ON FUNCTION auth_lookup(text), app_role(), app_house_ids(), pass_enabled(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION auth_lookup(text), app_role(), app_house_ids(), pass_enabled(uuid, uuid) TO app_user;
 
 -- Privilegios. password_hash no es legible y los pases solo admiten revocación.
 GRANT SELECT (id, full_name, email, phone, role, is_active, created_at) ON users TO app_user;
@@ -50,8 +58,7 @@ BEGIN
   END LOOP;
 END $$;
 
-CREATE POLICY self_or_guard_read ON users FOR SELECT TO app_user
-  USING (id = app_user_id() OR app_role() = 'guard');
+CREATE POLICY self_read ON users FOR SELECT TO app_user USING (id = app_user_id());
 CREATE POLICY read ON houses FOR SELECT TO app_user
   USING (app_role() = 'guard' OR id IN (SELECT app_house_ids()));
 CREATE POLICY read ON house_members FOR SELECT TO app_user
@@ -62,8 +69,8 @@ CREATE POLICY read ON visit_passes FOR SELECT TO app_user
 CREATE POLICY create_own ON visit_passes FOR INSERT TO app_user
   WITH CHECK (created_by = app_user_id() AND (app_role() = 'admin' OR house_id IN (SELECT app_house_ids())));
 CREATE POLICY revoke_own ON visit_passes FOR UPDATE TO app_user
-  USING (app_role() = 'admin' OR house_id IN (SELECT app_house_ids()))
-  WITH CHECK (revoked_by = app_user_id());
+  USING (revoked_at IS NULL AND (app_role() = 'admin' OR house_id IN (SELECT app_house_ids())))
+  WITH CHECK (revoked_at IS NOT NULL AND revoked_by = app_user_id());
 
 CREATE POLICY read ON access_logs FOR SELECT TO app_user
   USING (app_role() IN ('admin', 'guard')

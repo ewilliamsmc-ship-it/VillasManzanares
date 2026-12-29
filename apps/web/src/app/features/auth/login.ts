@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { errorMessage } from '../../core/error-message';
 import { SessionService } from '../../core/session.service';
 
@@ -9,6 +10,12 @@ import { SessionService } from '../../core/session.service';
   template: `
     <main class="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-4">
       <img src="logo.png" alt="Villas Manzanares" class="mx-auto w-44 rounded-xl" />
+      @if (session.restoreError()) {
+        <div class="error space-y-2" role="alert">
+          <p>{{ session.restoreError() }} Tu sesión sigue guardada.</p>
+          <button type="button" class="btn-secondary w-full" (click)="retry()">Reintentar</button>
+        </div>
+      }
       <form class="card space-y-4" (ngSubmit)="submit()">
         <h1 class="text-xl font-bold text-brand-green">Iniciar sesión</h1>
         <label class="label">
@@ -29,11 +36,16 @@ import { SessionService } from '../../core/session.service';
   `,
 })
 export class Login {
-  private readonly session = inject(SessionService);
+  protected readonly session = inject(SessionService);
+  private readonly router = inject(Router);
   protected identifier = '';
   protected password = '';
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+
+  protected retry(): void {
+    void this.router.navigateByUrl('/');
+  }
 
   protected async submit(): Promise<void> {
     this.busy.set(true);

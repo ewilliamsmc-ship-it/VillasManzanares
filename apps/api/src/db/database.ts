@@ -44,6 +44,8 @@ function pgliteDatabase(dataDir?: string): Database {
 
 function postgresDatabase(connectionString: string): Database {
   const pool = new pg.Pool({ connectionString });
+  // Sin este manejador, perder una conexión inactiva detiene el proceso.
+  pool.on('error', (error) => console.error('Conexión a la base perdida:', error.message));
   return build(
     async (work) => {
       const client = await pool.connect();

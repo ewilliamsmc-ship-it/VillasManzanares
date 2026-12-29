@@ -27,8 +27,14 @@ export function passRoutes({ db, jwtSecret, passCodeSecret, now }: Options): Rou
   const resident = requireRole(db, jwtSecret, 'resident');
 
   router.get('/', resident, async (req, res) => {
+    // Todo pase que aún podría abrir la puerta debe verse para poder revocarlo.
     const rows = await db.asUser(sessionUser(req).id, (q) =>
-      q<PassRow>(`${PASS_SELECT} ORDER BY p.created_at DESC LIMIT 100`),
+      q<PassRow>(
+        `${PASS_SELECT}
+         WHERE (p.revoked_at IS NULL AND p.valid_until > $1) OR p.created_at > $1::timestamptz - interval '30 days'
+         ORDER BY p.created_at DESC`,
+        [now()],
+      ),
     );
     res.json(rows.map((row) => toPass(row, now())));
   });

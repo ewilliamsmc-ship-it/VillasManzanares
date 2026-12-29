@@ -15,7 +15,8 @@ export function authRoutes(db: Database, jwtSecret: string): Router {
 
   router.post('/login', async (req, res) => {
     const { identifier, password } = loginSchema.parse(req.body);
-    const key = identifier.toLowerCase();
+    // Por cuenta y dirección, para que un tercero no pueda bloquear a otra persona.
+    const key = `${req.ip}|${identifier.toLowerCase()}`;
     perAddress.consume(req.ip ?? '');
     perAccount.consume(key);
 

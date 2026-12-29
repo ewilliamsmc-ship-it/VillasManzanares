@@ -2,9 +2,12 @@ import { loadConfig } from '../../src/config/env.js';
 import { openDatabase } from '../../src/db/database.js';
 import { DEMO, DEMO_PASSWORD, seed } from './users.js';
 
-if (process.env['NODE_ENV'] === 'production') throw new Error('Los usuarios de prueba no se crean en producción');
+const config = loadConfig();
+if (process.env['NODE_ENV'] === 'production' || config.databaseUrl) {
+  throw new Error('Los usuarios de prueba solo se crean en la base local (sin DATABASE_URL ni producción)');
+}
 
-const db = await openDatabase(loadConfig());
+const db = await openDatabase(config);
 await seed(db);
 await db.close();
 console.log(`Usuarios de prueba (contraseña ${DEMO_PASSWORD}):`);

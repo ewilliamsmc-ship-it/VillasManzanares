@@ -111,7 +111,7 @@ La API abre cada petición en una transacción, ejecuta `SET LOCAL ROLE app_user
 
 | Tablas | Administrador | Vecino | Guardia |
 | --- | --- | --- | --- |
-| `users`, `houses`, `house_members` | Todo | Sí mismo y su casa | Lee casas y nombres, sin `password_hash` |
+| `users`, `houses`, `house_members` | Todo | Sí mismo y su casa | Lee casas; de usuarios, solo su cuenta |
 | `visit_passes` | Todo | Lee, crea y revoca los de su casa | Lee |
 | `access_logs` | Lee | Lee los de pases de su casa | Lee e inserta a su nombre |
 | `patrol_logs` | Lee | Nada | Lee e inserta a su nombre |
@@ -148,6 +148,8 @@ sequenceDiagram
 | `POST /access/register` | Guardia | Registrar entrada o salida |
 
 **Código del pase.** Son 16 caracteres Base32 (80 bits), mostrados como `XXXX-XXXX-XXXX-XXXX`, para poder teclearlos si la cámara falla. Se derivan con HMAC de un secreto del servidor, el `id` del pase y `code_version`. La base guarda solo el hash, y el servidor puede volver a generar el código para mostrarlo al vecino.
+
+Un pase también cuenta como revocado si su casa o quien lo creó dejan de estar activos.
 
 **Orden de evaluación:** código desconocido → revocado → aún no vigente → vencido → fuera de día u horario → autorizado. Días y horas se evalúan en `America/Mexico_City`. Los límites de vigencia incluyen el inicio y excluyen el fin.
 

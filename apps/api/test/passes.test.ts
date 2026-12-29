@@ -48,6 +48,7 @@ describe('pases del vecino', () => {
     ['vigencia ya terminada', { validFrom: '2026-03-01T09:00', validUntil: '2026-03-01T10:00' }],
     ['fecha inexistente', { validUntil: '2026-13-45T10:00' }],
     ['sin nombre', { visitorName: ' ' }],
+    ['hora con zona UTC', { validUntil: '2026-03-02T18:00Z' }],
   ])('rechaza %s sin guardar el pase', async (_case, change) => {
     const count = () => ctx.db.asOwner((q) => q('SELECT id FROM visit_passes')).then((r) => r.length);
     const before = await count();

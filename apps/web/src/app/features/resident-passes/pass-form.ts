@@ -1,4 +1,4 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { createPassSchema, type House, type Pass, type PassKind } from '@vm/shared';
 import { errorMessage } from '../../core/error-message';
@@ -66,7 +66,7 @@ import { PassService } from './pass.service';
     </form>
   `,
 })
-export class PassForm {
+export class PassForm implements OnInit {
   readonly houses = input.required<House[]>();
   readonly created = output<Pass>();
   readonly cancelled = output<void>();
@@ -88,13 +88,17 @@ export class PassForm {
   protected dailyStart = '08:00';
   protected dailyEnd = '18:00';
 
+  ngOnInit(): void {
+    this.houseId = this.houses()[0]?.id ?? '';
+  }
+
   protected toggle(day: number): void {
     this.weekdays.update((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
   }
 
   protected async submit(): Promise<void> {
     const common = {
-      houseId: this.houseId || this.houses()[0]?.id,
+      houseId: this.houseId,
       visitorName: this.visitorName,
       visitorPlate: this.visitorPlate.toUpperCase() || undefined,
     };

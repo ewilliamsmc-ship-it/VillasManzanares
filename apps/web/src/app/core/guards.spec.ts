@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot, UrlTree } from '@angular/router';
 import { roleGuard } from './guards';
+import { SessionService } from './session.service';
 
 describe('roleGuard', () => {
   beforeEach(() => {
@@ -18,6 +19,15 @@ describe('roleGuard', () => {
 
   it('envía a iniciar sesión cuando no hay token', async () => {
     expect(url(await run())).toBe('/entrar');
+  });
+
+  it('conserva la sesión y avisa cuando no hay conexión', async () => {
+    localStorage.setItem('vm.token', 't');
+    const result = run();
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/me').error(new ProgressEvent('error'));
+    expect(url(await result)).toBe('/entrar');
+    expect(localStorage.getItem('vm.token')).toBe('t');
+    expect(TestBed.inject(SessionService).restoreError()).toContain('Sin conexión');
   });
 
   it('envía a cada rol a su propia pantalla', async () => {
