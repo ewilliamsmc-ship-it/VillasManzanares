@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import { createResidentSchema, type Resident } from '@vm/shared';
+import { z } from 'zod';
+import { createResidentSchema, updateResidentSchema, type Resident } from '@vm/shared';
 import type { Database, Query } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
 import { requireRole, sessionUser } from '../auth/session.js';
 import { hashPassword } from '../auth/password.js';
 
 const RESIDENT_SELECT = `
-  SELECT u.id, u.full_name AS "fullName", h.building, h.apartment
+  SELECT u.id, u.full_name AS "fullName", h.building, h.apartment, m.relationship, u.email, u.phone,
+    u.is_active AS "isActive"
   FROM users u
   LEFT JOIN house_members m ON m.user_id = u.id
   LEFT JOIN houses h ON h.id = m.house_id
-  WHERE u.role = 'resident' AND u.is_active`;
+  WHERE u.role = 'resident'`;
 
 async function findOrCreateHouse(query: Query, building: string, apartment: string): Promise<string> {
   await query(
@@ -24,6 +26,40 @@ async function findOrCreateHouse(query: Query, building: string, apartment: stri
     apartment,
   ]);
   return house.id;
+}
+
+const notFound = () => new HttpError(404, 'Residente no encontrado');
+const residentId = (value: unknown) => {
+  const parsed = z.uuid().safeParse(value);
+  if (!parsed.success) throw notFound();
+  return parsed.data;
+};
+
+/** Traduce la violación de unicidad de correo o teléfono. */
+async function unique<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      throw new HttpError(409, 'Ese correo o teléfono ya está registrado');
+    }
+    throw error;
+  }
+}
+
+async function findResident(query: Query, id: string): Promise<Resident> {
+  const [row] = await query<Resident>(`${RESIDENT_SELECT} AND u.id = $1`, [id]);
+  if (!row) throw notFound();
+  return row;
+}
+
+/** Revoca los pases abiertos de la persona, salvo los de la casa indicada. */
+async function revokePasses(query: Query, userId: string, keepHouseId: string | null = null): Promise<void> {
+  await query(
+    `UPDATE visit_passes SET revoked_at = now(), revoked_by = app_user_id()
+     WHERE created_by = $1 AND revoked_at IS NULL AND house_id IS DISTINCT FROM $2::uuid`,
+    [userId, keepHouseId],
+  );
 }
 
 export function residentRoutes(db: Database, jwtSecret: string): Router {
@@ -45,8 +81,8 @@ export function residentRoutes(db: Database, jwtSecret: string): Router {
     const body = createResidentSchema.parse(req.body);
     const passwordHash = await hashPassword(body.password);
     const id = randomUUID();
-    try {
-      await db.asUser(sessionUser(req).id, async (q) => {
+    const resident = await unique(
+      db.asUser(sessionUser(req).id, async (q) => {
         await q(
           `INSERT INTO users (id, full_name, email, phone, password_hash, role)
            VALUES ($1, $2, $3, $4, $5, 'resident')`,
@@ -58,16 +94,52 @@ export function residentRoutes(db: Database, jwtSecret: string): Router {
           id,
           body.relationship,
         ]);
-      });
-    } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
-        throw new HttpError(409, 'Ese correo o teléfono ya está registrado');
-      }
-      throw error;
-    }
-    const resident: Resident = { id, fullName: body.fullName, building: body.building, apartment: body.apartment };
+        return findResident(q, id);
+      }),
+    );
     res.status(201).json(resident);
   });
+
+  router.put('/:id', async (req, res) => {
+    const id = residentId(req.params['id']);
+    const body = updateResidentSchema.parse(req.body);
+    const resident = await unique(
+      db.asUser(sessionUser(req).id, async (q) => {
+        await findResident(q, id);
+        await q('UPDATE users SET full_name = $2, email = $3, phone = $4 WHERE id = $1', [
+          id,
+          body.fullName,
+          body.email ?? null,
+          body.phone ?? null,
+        ]);
+        const houseId = await findOrCreateHouse(q, body.building, body.apartment);
+        // Los pases de la vivienda anterior no deben seguir abriendo la puerta.
+        await revokePasses(q, id, houseId);
+        await q('DELETE FROM house_members WHERE user_id = $1', [id]);
+        await q('INSERT INTO house_members (house_id, user_id, relationship) VALUES ($1, $2, $3)', [
+          houseId,
+          id,
+          body.relationship,
+        ]);
+        return findResident(q, id);
+      }),
+    );
+    res.json(resident);
+  });
+
+  for (const [path, active] of [['deactivate', false], ['reactivate', true]] as const) {
+    router.post(`/:id/${path}`, async (req, res) => {
+      const id = residentId(req.params['id']);
+      const resident = await db.asUser(sessionUser(req).id, async (q) => {
+        await findResident(q, id);
+        await q('UPDATE users SET is_active = $2 WHERE id = $1', [id, active]);
+        // La baja es definitiva para los pases: reactivar la cuenta no los revive.
+        if (!active) await revokePasses(q, id);
+        return findResident(q, id);
+      });
+      res.json(resident);
+    });
+  }
 
   return router;
 }

@@ -71,20 +71,25 @@ const optional = <T extends z.ZodType>(schema: T) =>
 const locationPart = (name: string) =>
   z.string().trim().toUpperCase().min(1, `Escribe el ${name}`).max(10, `El ${name} es demasiado largo`);
 
-export const createResidentSchema = z
-  .object({
-    fullName: z.string().trim().min(3, 'Escribe el nombre completo').max(80),
-    building: locationPart('edificio'),
-    apartment: locationPart('departamento'),
-    relationship: z.enum(['owner', 'tenant', 'family']),
-    email: optional(z.string().trim().toLowerCase().pipe(z.email('Correo inválido'))),
-    phone: optional(
-      z.string().transform(normalizeIdentifier).pipe(z.string().regex(/^\+?\d{10,15}$/, 'El teléfono debe tener al menos 10 dígitos')),
-    ),
-    password: z.string().min(8, 'La contraseña necesita 8 caracteres o más').max(200),
-  })
-  .refine((r) => r.email || r.phone, { message: 'Escribe un teléfono o un correo', path: ['phone'] });
+const residentFields = z.object({
+  fullName: z.string().trim().min(3, 'Escribe el nombre completo').max(80),
+  building: locationPart('edificio'),
+  apartment: locationPart('departamento'),
+  relationship: z.enum(['owner', 'tenant', 'family']),
+  email: optional(z.string().trim().toLowerCase().pipe(z.email('Correo inválido'))),
+  phone: optional(
+    z.string().transform(normalizeIdentifier).pipe(z.string().regex(/^\+?\d{10,15}$/, 'El teléfono debe tener al menos 10 dígitos')),
+  ),
+});
+const hasContact = (r: { email?: string; phone?: string }) => Boolean(r.email || r.phone);
+const contactError = { message: 'Escribe un teléfono o un correo', path: ['phone'] };
 
+export const updateResidentSchema = residentFields.refine(hasContact, contactError);
+export const createResidentSchema = residentFields
+  .extend({ password: z.string().min(8, 'La contraseña necesita 8 caracteres o más').max(200) })
+  .refine(hasContact, contactError);
+
+export type Relationship = 'owner' | 'tenant' | 'family';
 export type CreateResidentRequest = z.input<typeof createResidentSchema>;
 
 export interface Resident {
@@ -92,6 +97,10 @@ export interface Resident {
   fullName: string;
   building: string | null;
   apartment: string | null;
+  relationship: Relationship | null;
+  email: string | null;
+  phone: string | null;
+  isActive: boolean;
 }
 
 export const validateCodeSchema = z.object({ code: z.string().trim().min(1).max(64) });

@@ -48,7 +48,7 @@ npm run build
 - Servir `apps/web/dist/web/browser` con HTTPS y dirigir `/api` a la API.
 - Si hay un proxy delante de la API, configurar `trust proxy` para que el límite de intentos use la IP real.
 - Definir cuánto tiempo se conservan los datos de visitantes.
-- El panel del administrador registra residentes, pero no permite editarlos, darlos de baja ni que cambien su contraseña.
+- El panel del administrador registra, edita y da de baja residentes, pero todavía no se puede cambiar su contraseña.
 
 ## Documentos
 - [Requerimientos](requerimientos.md)

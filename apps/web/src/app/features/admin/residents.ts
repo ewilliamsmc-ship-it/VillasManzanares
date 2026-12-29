@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { createResidentSchema, type CreateResidentRequest, type Resident } from '@vm/shared';
-import { firstValueFrom } from 'rxjs';
+import { createResidentSchema, updateResidentSchema, type CreateResidentRequest, type Resident } from '@vm/shared';
+import { firstValueFrom, Observable } from 'rxjs';
 import { errorMessage } from '../../core/error-message';
 import { Page } from '../../shared/page';
 
@@ -23,9 +23,9 @@ const emptyForm = (): CreateResidentRequest => ({
     <app-page title="Residentes">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
 
-      @if (adding()) {
+      @if (formOpen()) {
         <form class="card space-y-4" (ngSubmit)="save()">
-          <h2 class="text-lg font-bold text-brand-green">Registrar residente</h2>
+          <h2 class="text-lg font-bold text-brand-green">{{ editing() ? 'Editar residente' : 'Registrar residente' }}</h2>
           <label class="label">Nombre completo
             <input class="field" name="fullName" maxlength="80" autocomplete="off" [(ngModel)]="form.fullName" />
           </label>
@@ -50,14 +50,34 @@ const emptyForm = (): CreateResidentRequest => ({
           <label class="label">Correo (opcional si hay teléfono)
             <input class="field" type="email" name="email" autocomplete="off" [(ngModel)]="form.email" />
           </label>
-          <label class="label">Contraseña inicial (8 caracteres o más)
-            <input class="field" type="text" name="password" autocomplete="off" [(ngModel)]="form.password" />
-          </label>
+          @if (editing()) {
+            <p class="text-sm">Si cambias de edificio o departamento, se revocan los pases que haya creado.</p>
+          } @else {
+            <label class="label">Contraseña inicial (8 caracteres o más)
+              <input class="field" type="text" name="password" autocomplete="off" [(ngModel)]="form.password" />
+            </label>
+          }
           @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="btn-secondary" (click)="adding.set(false)">Cancelar</button>
+            <button type="button" class="btn-secondary" (click)="close()">Cancelar</button>
             <button class="btn-primary" [disabled]="busy()">Guardar</button>
           </div>
+          @if (editing(); as resident) {
+            <div class="space-y-2 border-t border-stone-200 pt-4">
+              @if (!resident.isActive) {
+                <p>Está dado de baja. Al reactivarlo podrá volver a entrar; sus pases anteriores siguen revocados.</p>
+                <button type="button" class="btn-secondary w-full" [disabled]="busy()" (click)="setActive(true)">Reactivar</button>
+              } @else if (confirming()) {
+                <p class="font-semibold">¿Dar de baja a {{ resident.fullName }}? No podrá entrar y se revocarán sus pases.</p>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" class="btn-secondary" (click)="confirming.set(false)">Conservar</button>
+                  <button type="button" class="btn-danger" [disabled]="busy()" (click)="setActive(false)">Sí, dar de baja</button>
+                </div>
+              } @else {
+                <button type="button" class="btn-danger w-full" (click)="confirming.set(true)">Dar de baja</button>
+              }
+            </div>
+          }
         </form>
       } @else {
         <button type="button" class="btn-primary w-full" (click)="open()">+ Registrar residente</button>
@@ -66,13 +86,19 @@ const emptyForm = (): CreateResidentRequest => ({
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
       @if (loaded()) {
+        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Estado">
+          <button type="button" [class]="showActive() ? 'btn-primary' : 'btn-secondary'"
+            [attr.aria-pressed]="showActive()" (click)="showActive.set(true)">Activos</button>
+          <button type="button" [class]="showActive() ? 'btn-secondary' : 'btn-primary'"
+            [attr.aria-pressed]="!showActive()" (click)="showActive.set(false)">Dados de baja</button>
+        </div>
         <label class="label">Buscar
           <input class="field" type="search" placeholder="Nombre, edificio o departamento"
             [value]="search()" (input)="search.set($any($event.target).value)" />
         </label>
         <div class="card overflow-x-auto">
           <table class="w-full text-left">
-            <caption class="pb-2 text-left text-sm">{{ visible().length }} residentes</caption>
+            <caption class="pb-2 text-left text-sm">{{ visible().length }} residentes. Toca un nombre para editar.</caption>
             <thead>
               <tr class="border-b-2 border-brand-green">
                 <th scope="col" class="py-2 pr-2">Nombre</th>
@@ -81,9 +107,12 @@ const emptyForm = (): CreateResidentRequest => ({
               </tr>
             </thead>
             <tbody>
-              @for (resident of visible(); track $index) {
+              @for (resident of visible(); track resident.id) {
                 <tr class="border-b border-stone-200">
-                  <td class="py-3 pr-2">{{ resident.fullName }}</td>
+                  <td class="pr-2">
+                    <button type="button" class="min-h-12 cursor-pointer text-left font-semibold text-brand-green underline"
+                      (click)="openEdit(resident)">{{ resident.fullName }}</button>
+                  </td>
                   <td class="py-3 pr-2">{{ resident.building ?? '—' }}</td>
                   <td class="py-3">{{ resident.apartment ?? '—' }}</td>
                 </tr>
@@ -104,14 +133,19 @@ export class Residents implements OnInit {
   protected readonly list = signal<Resident[]>([]);
   protected readonly search = signal('');
   protected readonly loaded = signal(false);
-  protected readonly adding = signal(false);
+  protected readonly formOpen = signal(false);
+  protected readonly editing = signal<Resident | null>(null);
+  protected readonly confirming = signal(false);
+  protected readonly showActive = signal(true);
   protected readonly busy = signal(false);
   protected readonly notice = signal('');
   protected readonly error = signal('');
   protected readonly formError = signal('');
   protected readonly visible = computed(() => {
     const text = this.search().trim().toLowerCase();
-    return this.list().filter((r) => `${r.fullName} ${r.building} ${r.apartment}`.toLowerCase().includes(text));
+    return this.list().filter(
+      (r) => r.isActive === this.showActive() && `${r.fullName} ${r.building} ${r.apartment}`.toLowerCase().includes(text),
+    );
   });
 
   ngOnInit(): void {
@@ -119,25 +153,69 @@ export class Residents implements OnInit {
   }
 
   protected open(): void {
-    this.form = emptyForm();
-    this.formError.set('');
-    this.notice.set('');
-    this.adding.set(true);
+    this.start(null, emptyForm());
+  }
+
+  protected openEdit(resident: Resident): void {
+    this.start(resident, {
+      fullName: resident.fullName,
+      building: resident.building ?? '',
+      apartment: resident.apartment ?? '',
+      relationship: resident.relationship ?? 'owner',
+      phone: resident.phone ?? '',
+      email: resident.email ?? '',
+      password: '',
+    });
+  }
+
+  protected close(): void {
+    this.formOpen.set(false);
+    this.editing.set(null);
   }
 
   protected async save(): Promise<void> {
-    const parsed = createResidentSchema.safeParse(this.form);
+    const id = this.editing()?.id;
+    const parsed = (id ? updateResidentSchema : createResidentSchema).safeParse(this.form);
     if (!parsed.success) {
       this.formError.set(parsed.error.issues[0].message);
       return;
     }
+    await this.submit(
+      id
+        ? this.http.put<Resident>(`/api/residents/${id}`, this.form)
+        : this.http.post<Resident>('/api/residents', this.form),
+      (resident) => `${resident.fullName} quedó ${id ? 'actualizado' : 'registrado'}.`,
+    );
+  }
+
+  protected async setActive(active: boolean): Promise<void> {
+    const id = this.editing()!.id;
+    await this.submit(
+      this.http.post<Resident>(`/api/residents/${id}/${active ? 'reactivate' : 'deactivate'}`, {}),
+      (resident) => `${resident.fullName} quedó ${active ? 'reactivado' : 'dado de baja'}.`,
+    );
+  }
+
+  private start(resident: Resident | null, form: CreateResidentRequest): void {
+    this.form = form;
+    this.editing.set(resident);
+    this.confirming.set(false);
+    this.formError.set('');
+    this.notice.set('');
+    this.formOpen.set(true);
+    // El formulario está arriba de la tabla.
+    window.scrollTo({ top: 0 });
+  }
+
+  private async submit(request: Observable<Resident>, message: (resident: Resident) => string): Promise<void> {
     this.busy.set(true);
     this.formError.set('');
     try {
-      const resident = await firstValueFrom(this.http.post<Resident>('/api/residents', this.form));
-      this.adding.set(false);
+      const resident = await firstValueFrom(request);
+      this.close();
       this.search.set('');
-      this.notice.set(`${resident.fullName} quedó registrado.`);
+      this.showActive.set(resident.isActive);
+      this.notice.set(message(resident));
       await this.refresh();
     } catch (error) {
       this.formError.set(errorMessage(error));

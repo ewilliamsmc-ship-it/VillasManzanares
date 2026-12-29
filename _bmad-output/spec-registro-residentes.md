@@ -7,4 +7,8 @@ Pedido del usuario (2026-12-29): "registro de residentes, tabla de residentes (n
 - Varios residentes pueden compartir un departamento.
 - Correo o teléfono repetido: error y no se guarda nada.
 - Solo el administrador puede listar o registrar.
-- Fuera de alcance: editar, dar de baja, autorregistro y cambio de contraseña.
+- Ampliación (usuario, 2026-12-29): "editar y dar de baja residentes".
+- El administrador edita nombre, edificio, departamento, relación, teléfono y correo.
+- Cambiar de vivienda revoca los pases creados por esa persona para la anterior.
+- La baja conserva el historial, impide entrar y revoca sus pases. Se puede reactivar; los pases no reviven.
+- Fuera de alcance: borrado definitivo, autorregistro y cambio de contraseña.

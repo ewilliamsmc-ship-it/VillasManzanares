@@ -142,6 +142,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `POST /auth/login`, `GET /auth/me` | Todos | Sesión |
 | `GET /residents`, `POST /residents` | Admin | Tabla y registro de residentes |
+| `PUT /residents/:id`, `POST /residents/:id/deactivate`, `.../reactivate` | Admin | Editar, dar de baja y reactivar |
 | `GET /passes`, `POST /passes` | Vecino | Listar y crear |
 | `GET /passes/:id/code` | Vecino | Volver a mostrar el QR |
 | `POST /passes/:id/revoke` | Vecino, admin | Revocar |
