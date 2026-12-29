@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-brand-green: #0b5019;
+  --color-brand-green-light: #e8f3ea;
+  --color-brand-red: #c00a0e;
+  --color-brand-red-light: #fcebeb;
+  --color-ink: #1a1a1a;
+  --color-background: #f7f6f3;
+}
+
+@layer base {
+  body { @apply bg-background text-ink antialiased; font-family: system-ui, sans-serif; }
+}
+
+@utility btn {
+  @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 font-semibold disabled:cursor-default disabled:opacity-50;
+}
+
+@layer components {
+  .btn-primary { @apply btn bg-brand-green text-white; }
+  .btn-secondary { @apply btn border-2 border-brand-green bg-white text-brand-green; }
+  .btn-danger { @apply btn border-2 border-brand-red bg-white text-brand-red; }
+  .card { @apply rounded-xl bg-white p-4 shadow-sm; }
+  .field { @apply mt-1 block min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base; }
+  .label { @apply block text-sm font-semibold; }
+  .error { @apply rounded-lg bg-brand-red-light p-3 text-brand-red; }
+}

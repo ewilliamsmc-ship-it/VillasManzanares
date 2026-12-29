@@ -1,0 +1,42 @@
+import express, { type ErrorRequestHandler, type Express } from 'express';
+import { ZodError } from 'zod';
+import type { Database } from './db/database.js';
+import { HttpError } from './errors.js';
+import { authRoutes } from './modules/auth/routes.js';
+
+export interface AppOptions {
+  db: Database;
+  jwtSecret: string;
+  passCodeSecret: string;
+  now?: () => Date;
+}
+
+export function createApp({ db, jwtSecret }: AppOptions): Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '10kb' }));
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  app.use('/api/auth', authRoutes(db, jwtSecret));
+  app.use('/api', () => {
+    throw new HttpError(404, 'No encontrado');
+  });
+
+  const onError: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof ZodError) {
+      res.status(400).json({ message: error.issues[0]?.message ?? 'Datos inválidos' });
+    } else if (error instanceof HttpError) {
+      res.status(error.status).json({ message: error.message });
+    } else if (error.type === 'entity.parse.failed' || error.type === 'entity.too.large') {
+      res.status(error.status).json({ message: 'Datos inválidos' });
+    } else {
+      console.error(error);
+      res.status(500).json({ message: 'Ocurrió un error. Inténtalo de nuevo.' });
+    }
+  };
+  app.use(onError);
+  return app;
+}
