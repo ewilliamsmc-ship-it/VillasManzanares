@@ -89,12 +89,12 @@ erDiagram
 | Tabla | Campos clave y restricciones |
 | --- | --- |
 | `users` | `full_name`, `email`, `phone`, `password_hash`, `role` (`admin`\|`resident`\|`guard`), `is_active`. Correo o teléfono obligatorio; ambos únicos (correo sin distinguir mayúsculas) |
-| `houses` | `label` único, `building` + `apartment` (únicos en conjunto), `notes`, `is_active` |
+| `houses` | `billed_from`, `label` único, `building` + `apartment` (únicos en conjunto), `notes`, `is_active` |
 | `house_members` | PK (`house_id`, `user_id`), `relationship` (`owner`\|`tenant`\|`family`) |
 | `visit_passes` | `house_id`, `created_by`, `visitor_name`, `visitor_plate`, `kind` (`temporary`\|`recurring`), `valid_from`, `valid_until`, `weekdays smallint[]` (1 = lunes), `daily_start time`, `daily_end time`, `code_hash` único, `code_version`, `revoked_at`, `revoked_by`. `valid_until > valid_from`; los recurrentes exigen días y horario con inicio < fin |
 | `access_logs` | `pass_id` (nulo si el código no existe), `guard_id`, `action` (`validate`\|`entry`\|`exit`), `result` (`granted`\|`not_yet_valid`\|`expired`\|`revoked`\|`outside_schedule`\|`unknown_code`), `occurred_at`. Solo inserción |
 | `patrol_logs` | `guard_id`, `checkpoint`, `notes`, `occurred_at` |
-| `fees` | `name`, `amount`, `frequency` (`weekly`\|`biweekly`\|`monthly`), `is_active` |
+| `fees` | `name`, `amount`, `frequency` (`weekly`\|`biweekly`\|`monthly`), `starts_on`, `is_active` |
 | `charges` | `house_id`, `fee_id`, `period_start`, `period_end`, `amount`, `due_date`, `status` (`pending`\|`paid`\|`cancelled`). Único (`house_id`, `fee_id`, `period_start`) |
 | `payments` | `house_id`, `submitted_by`, `amount`, `method` (`cash`\|`transfer`), `receipt_path`, `status` (`submitted`\|`approved`\|`rejected`), `reviewed_by`, `reviewed_at`, `rejection_reason` |
 | `payment_charges` | PK (`payment_id`, `charge_id`), `amount` |
@@ -116,7 +116,7 @@ La API abre cada petición en una transacción, ejecuta `SET LOCAL ROLE app_user
 | `access_logs` | Lee | Lee los de pases de su casa | Lee e inserta a su nombre |
 | `patrol_logs` | Lee | Nada | Lee e inserta a su nombre |
 | `fees` | Todo | Lee | Lee |
-| `charges`, `payments`, `payment_charges` | Todo | Lee los de su casa; envía pagos | Envía pagos en efectivo o comprobantes |
+| `charges`, `payments`, `payment_charges` | Todo | Lee los de su casa; envía pagos | Lee; envía pagos en efectivo |
 | `ledger_entries` | Todo | Lee (transparencia) | Nada |
 | `announcements`, `polls`, `poll_options` | Todo | Lee | Lee avisos |
 | `votes` | Lee | Vota por su casa con la encuesta abierta | Nada |
@@ -143,6 +143,7 @@ sequenceDiagram
 | `POST /auth/login`, `GET /auth/me` | Todos | Sesión |
 | `GET /residents`, `POST /residents` | Admin | Tabla y registro de residentes |
 | `PUT /residents/:id`, `POST /residents/:id/deactivate`, `.../reactivate` | Admin | Editar, dar de baja y reactivar |
+| `/finance/*` | Según rol | Cuota, adeudos, cobros en caseta, aprobación y estado de cuenta |
 | `GET /passes`, `POST /passes` | Vecino | Listar y crear |
 | `GET /passes/:id/code` | Vecino | Volver a mostrar el QR |
 | `POST /passes/:id/revoke` | Vecino, admin | Revocar |

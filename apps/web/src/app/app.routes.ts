@@ -18,6 +18,21 @@ export const routes: Routes = [
     canActivate: [roleGuard('admin')],
     loadComponent: () => import('./features/admin/residents').then((m) => m.Residents),
   },
+  {
+    path: 'cuenta',
+    canActivate: [roleGuard('resident')],
+    loadComponent: () => import('./features/finance/statement').then((m) => m.Statement),
+  },
+  {
+    path: 'cobros',
+    canActivate: [roleGuard('guard')],
+    loadComponent: () => import('./features/finance/collections').then((m) => m.Collections),
+  },
+  {
+    path: 'cuotas',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () => import('./features/finance/dues').then((m) => m.Dues),
+  },
   { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
   { path: '**', redirectTo: '' },
 ];

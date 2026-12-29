@@ -6,6 +6,8 @@ import { DEMO, DEMO_PASSWORD, seed } from '../db/seed/users.js';
 export async function testContext(start = '2026-03-02T16:00:00Z') {
   const db = await openDatabase();
   await seed(db);
+  // Las casas de prueba ya estaban registradas antes de las fechas que usan las pruebas.
+  await db.asOwner((q) => q("UPDATE houses SET billed_from = '2024-01-01'"));
   const clock = { now: new Date(start) };
   const app = createApp({
     db,

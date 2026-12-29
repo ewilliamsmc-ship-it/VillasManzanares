@@ -1,4 +1,4 @@
-import { TIME_ZONE, type Pass } from '@vm/shared';
+import { TIME_ZONE, type Charge, type Pass } from '@vm/shared';
 
 const dateTime = new Intl.DateTimeFormat('es-MX', { timeZone: TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
 const date = new Intl.DateTimeFormat('es-MX', { timeZone: TIME_ZONE, dateStyle: 'medium' });
@@ -20,3 +20,16 @@ export function describeSchedule(pass: Pass): string {
   const last = new Date(new Date(pass.validUntil).getTime() - 1);
   return `${days} de ${pass.dailyStart} a ${pass.dailyEnd}, del ${date.format(new Date(pass.validFrom))} al ${date.format(last)}`;
 }
+
+const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const day = new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+
+export const formatMoney = (amount: number) => money.format(amount);
+
+/** Para fechas sin hora (AAAA-MM-DD): no deben cambiar de día por la zona horaria. */
+export const formatDay = (date: string) => day.format(new Date(`${date}T00:00:00Z`));
+
+export const describePeriod = (start: string, end: string) => `${formatDay(start)} al ${formatDay(end)}`;
+
+export const describeCharge = (charge: Charge) =>
+  charge.previous ? `Adeudo anterior (al ${formatDay(charge.periodStart)})` : describePeriod(charge.periodStart, charge.periodEnd);

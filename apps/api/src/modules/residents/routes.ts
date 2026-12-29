@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { createResidentSchema, updateResidentSchema, type Resident } from '@vm/shared';
+import { createResidentSchema, TIME_ZONE, updateResidentSchema, type Resident } from '@vm/shared';
 import type { Database, Query } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
 import { requireRole, sessionUser } from '../auth/session.js';
@@ -15,11 +15,14 @@ const RESIDENT_SELECT = `
   LEFT JOIN houses h ON h.id = m.house_id
   WHERE u.role = 'resident'`;
 
-async function findOrCreateHouse(query: Query, building: string, apartment: string): Promise<string> {
+async function findOrCreateHouse(query: Query, building: string, apartment: string, at: Date): Promise<string> {
   await query(
-    `INSERT INTO houses (label, building, apartment) VALUES ($1, $2, $3)
-     ON CONFLICT (building, apartment) DO NOTHING`,
-    [`Edificio ${building}, Depto ${apartment}`, building, apartment],
+    // Un departamento desactivado vuelve a cobrarse desde hoy, sin el hueco.
+    `INSERT INTO houses (label, building, apartment, billed_from)
+     VALUES ($1, $2, $3, ($4::timestamptz AT TIME ZONE '${TIME_ZONE}')::date)
+     ON CONFLICT (building, apartment) DO UPDATE SET is_active = true, billed_from = EXCLUDED.billed_from
+       WHERE NOT houses.is_active`,
+    [`Edificio ${building}, Depto ${apartment}`, building, apartment, at],
   );
   const [house] = await query<{ id: string }>('SELECT id FROM houses WHERE building = $1 AND apartment = $2', [
     building,
@@ -62,7 +65,7 @@ async function revokePasses(query: Query, userId: string, keepHouseId: string | 
   );
 }
 
-export function residentRoutes(db: Database, jwtSecret: string): Router {
+export function residentRoutes(db: Database, jwtSecret: string, now: () => Date): Router {
   const router = Router();
   router.use(requireRole(db, jwtSecret, 'admin'));
 
@@ -88,7 +91,7 @@ export function residentRoutes(db: Database, jwtSecret: string): Router {
            VALUES ($1, $2, $3, $4, $5, 'resident')`,
           [id, body.fullName, body.email ?? null, body.phone ?? null, passwordHash],
         );
-        const houseId = await findOrCreateHouse(q, body.building, body.apartment);
+        const houseId = await findOrCreateHouse(q, body.building, body.apartment, now());
         await q('INSERT INTO house_members (house_id, user_id, relationship) VALUES ($1, $2, $3)', [
           houseId,
           id,
@@ -112,7 +115,7 @@ export function residentRoutes(db: Database, jwtSecret: string): Router {
           body.email ?? null,
           body.phone ?? null,
         ]);
-        const houseId = await findOrCreateHouse(q, body.building, body.apartment);
+        const houseId = await findOrCreateHouse(q, body.building, body.apartment, now());
         // Los pases de la vivienda anterior no deben seguir abriendo la puerta.
         await revokePasses(q, id, houseId);
         await q('DELETE FROM house_members WHERE user_id = $1', [id]);

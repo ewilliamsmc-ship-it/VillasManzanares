@@ -1,0 +1,286 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  feeSchema,
+  previousDebtSchema,
+  rejectPaymentSchema,
+  submitPaymentSchema,
+  TIME_ZONE,
+  type Charge,
+  type Fee,
+  type HouseBalance,
+  type Payment,
+} from '@vm/shared';
+import type { Database, Query } from '../../db/database.js';
+import { HttpError } from '../../errors.js';
+import { requireRole, sessionUser } from '../auth/session.js';
+
+interface Options {
+  db: Database;
+  jwtSecret: string;
+  now: () => Date;
+}
+
+const today = (param: string) => `(${param}::timestamptz AT TIME ZONE '${TIME_ZONE}')::date`;
+
+const IN_REVIEW = `EXISTS (SELECT 1 FROM payment_charges pc JOIN payments p ON p.id = pc.payment_id
+  WHERE pc.charge_id = c.id AND p.status = 'submitted')`;
+
+/** `$1` es el instante actual y `$2` la casa (nulo para todas las visibles). */
+const CHARGES = `
+  SELECT c.id, c.house_id AS "houseId", h.label AS "houseLabel", c.period_start::text AS "periodStart",
+    c.period_end::text AS "periodEnd", c.amount::float8 AS amount, c.fee_id IS NULL AS previous,
+    CASE WHEN c.status = 'pending' AND ${IN_REVIEW} THEN 'in_review' ELSE c.status END AS status,
+    c.status = 'pending' AND c.period_end < ${today('$1')} AS overdue
+  FROM charges c JOIN houses h ON h.id = c.house_id
+  WHERE ($2::uuid IS NULL OR c.house_id = $2)`;
+
+const id = (value: unknown, what: string) => {
+  const parsed = z.uuid().safeParse(value);
+  if (!parsed.success) throw new HttpError(404, `${what} no encontrado`);
+  return parsed.data;
+};
+
+const generate = (query: Query, at: Date) => query(`SELECT generate_charges(${today('$1')})`, [at]);
+
+/** Serializa los movimientos de una casa. */
+const lockHouse = (query: Query, houseId: string) =>
+  query('SELECT pg_advisory_xact_lock(hashtext($1))', [`dues:${houseId}`]);
+
+export function financeRoutes({ db, jwtSecret, now }: Options): Router {
+  const router = Router();
+  const admin = requireRole(db, jwtSecret, 'admin');
+  const guard = requireRole(db, jwtSecret, 'guard');
+  const staff = requireRole(db, jwtSecret, 'admin', 'guard');
+
+  router.get('/statement', requireRole(db, jwtSecret, 'resident'), async (req, res) => {
+    const rows = await db.asUser(sessionUser(req).id, async (q) => {
+      const at = now();
+      await generate(q, at);
+      return q<Charge>(`${CHARGES} ORDER BY c.period_start DESC, h.label`, [at, null]);
+    });
+    res.json(rows);
+  });
+
+  const readFee = async (q: Query): Promise<Fee | null> => {
+    const [fee] = await q<Fee>(
+      `SELECT amount::float8 AS amount, frequency, starts_on::text AS "startsOn",
+         EXISTS (SELECT 1 FROM charges WHERE fee_id = fees.id) AS locked
+       FROM fees ORDER BY created_at LIMIT 1`,
+    );
+    return fee ?? null;
+  };
+
+  router.get('/fee', admin, async (req, res) => {
+    res.json({ fee: await db.asUser(sessionUser(req).id, readFee) });
+  });
+
+  router.put('/fee', admin, async (req, res) => {
+    const body = feeSchema.parse(req.body);
+    const at = now();
+    const earliest = new Date(at.getTime() - 731 * 86_400_000).toISOString().slice(0, 10);
+    const fee = await db.asUser(sessionUser(req).id, async (q) => {
+      await q(`SELECT pg_advisory_xact_lock(hashtext('dues:fee'))`);
+      // Los periodos ya transcurridos conservan el monto anterior.
+      await generate(q, at);
+      const current = await readFee(q);
+      // Solo se limita una fecha nueva: la ya guardada envejece y debe poder reenviarse.
+      if (body.startsOn !== current?.startsOn && body.startsOn < earliest) {
+        throw new HttpError(400, 'La fecha de inicio no puede ser de hace más de dos años');
+      }
+      if (!current) {
+        await q(`INSERT INTO fees (name, amount, frequency, starts_on) VALUES ('Vigilancia', $1, $2, $3)`, [
+          body.amount,
+          body.frequency,
+          body.startsOn,
+        ]);
+      } else if (current.locked && (current.frequency !== body.frequency || current.startsOn !== body.startsOn)) {
+        throw new HttpError(409, 'Ya hay cargos: solo puedes cambiar el monto');
+      } else {
+        await q('UPDATE fees SET amount = $1, frequency = $2, starts_on = $3', [
+          body.amount,
+          body.frequency,
+          body.startsOn,
+        ]);
+      }
+      await generate(q, at);
+      return readFee(q);
+    });
+    res.json({ fee });
+  });
+
+  router.get('/houses', staff, async (req, res) => {
+    const rows = await db.asUser(sessionUser(req).id, async (q) => {
+      const at = now();
+      await generate(q, at);
+      return q<HouseBalance>(
+        `WITH c AS (${CHARGES})
+         SELECT h.id, h.label,
+           (SELECT string_agg(u.full_name, ', ' ORDER BY u.full_name) FROM house_members m
+              JOIN users u ON u.id = m.user_id AND u.is_active WHERE m.house_id = h.id) AS residents,
+           count(*) FILTER (WHERE c.status = 'pending')::int AS "pendingCount",
+           coalesce(sum(c.amount::numeric) FILTER (WHERE c.status = 'pending'), 0)::float8 AS "pendingTotal",
+           count(*) FILTER (WHERE c.status = 'pending' AND c.overdue)::int AS "overdueCount",
+           coalesce(sum(c.amount::numeric) FILTER (WHERE c.status = 'pending' AND c.overdue), 0)::float8 AS "overdueTotal",
+           count(*) FILTER (WHERE c.status = 'in_review')::int AS "inReviewCount"
+         FROM houses h LEFT JOIN c ON c."houseId" = h.id
+         WHERE h.is_active
+         GROUP BY h.id
+         ORDER BY length(h.building), h.building, length(h.apartment), h.apartment`,
+        [at, null],
+      );
+    });
+    res.json(rows);
+  });
+
+  router.get('/houses/:id/charges', staff, async (req, res) => {
+    const houseId = id(req.params['id'], 'Departamento');
+    const rows = await db.asUser(sessionUser(req).id, async (q) => {
+      const at = now();
+      await generate(q, at);
+      return q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [at, houseId]);
+    });
+    res.json(rows);
+  });
+
+  router.post('/houses/:id/previous-debt', admin, async (req, res) => {
+    const houseId = id(req.params['id'], 'Departamento');
+    const { amount, date } = previousDebtSchema.parse(req.body);
+    await db.asUser(sessionUser(req).id, async (q) => {
+      await lockHouse(q, houseId);
+      const [check] = await q<{ past: boolean }>(
+        `SELECT $1::date < ${today('$2')} AS past FROM houses WHERE id = $3 AND is_active`,
+        [date, now(), houseId],
+      );
+      if (!check) throw new HttpError(404, 'Departamento no encontrado');
+      if (!check.past) throw new HttpError(400, 'La fecha del adeudo debe ser anterior a hoy');
+      const added = await q(
+        `INSERT INTO charges (house_id, period_start, period_end, amount, due_date)
+         VALUES ($1, $2, $2, $3, $2) ON CONFLICT (house_id, period_start) WHERE fee_id IS NULL DO NOTHING
+         RETURNING id`,
+        [houseId, date, amount],
+      );
+      if (!added.length) throw new HttpError(409, 'Ese departamento ya tiene un adeudo anterior con esa fecha');
+    });
+    res.status(201).end();
+  });
+
+  router.post('/houses/:id/deactivate', admin, async (req, res) => {
+    const houseId = id(req.params['id'], 'Departamento');
+    await db.asUser(sessionUser(req).id, async (q) => {
+      await lockHouse(q, houseId);
+      await generate(q, now());
+      const [house] = await q<{ occupied: boolean; reviewing: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM house_members m JOIN users u ON u.id = m.user_id
+                        WHERE m.house_id = h.id AND u.is_active) AS occupied,
+           EXISTS (SELECT 1 FROM payments p WHERE p.house_id = h.id AND p.status = 'submitted') AS reviewing
+         FROM houses h WHERE h.id = $1 AND h.is_active`,
+        [houseId],
+      );
+      if (!house) throw new HttpError(404, 'Departamento no encontrado');
+      if (house.occupied) throw new HttpError(409, 'El departamento todavía tiene residentes activos');
+      if (house.reviewing) throw new HttpError(409, 'Primero aprueba o rechaza sus cobros pendientes');
+      await q(`UPDATE charges SET status = 'cancelled' WHERE house_id = $1 AND status = 'pending'`, [houseId]);
+      await q('UPDATE houses SET is_active = false WHERE id = $1', [houseId]);
+    });
+    res.status(204).end();
+  });
+
+  router.post('/payments', guard, async (req, res) => {
+    const { houseId, chargeIds } = submitPaymentSchema.parse(req.body);
+    const paymentId = randomUUID();
+    await db.asUser(sessionUser(req).id, async (q) => {
+      await lockHouse(q, houseId);
+      const open = (await q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [now(), houseId]))
+        .filter((c) => c.status === 'pending')
+        .slice(0, chargeIds.length);
+      // Deben ser exactamente los más antiguos sin cobrar; un segundo toque ya no coincide.
+      const matches = open.length === chargeIds.length && open.every((c) => chargeIds.includes(c.id));
+      if (!matches) throw new HttpError(409, 'El adeudo cambió. Revisa los periodos antes de cobrar');
+      await q(
+        `INSERT INTO payments (id, house_id, submitted_by, amount, method)
+         SELECT $1, $2, app_user_id(), sum(amount), 'cash' FROM charges WHERE id = ANY($3::uuid[])`,
+        [paymentId, houseId, chargeIds],
+      );
+      await q(
+        `INSERT INTO payment_charges (payment_id, charge_id, amount)
+         SELECT $1, id, amount FROM charges WHERE id = ANY($2::uuid[])`,
+        [paymentId, chargeIds],
+      );
+    });
+    res.status(201).json({ id: paymentId });
+  });
+
+  router.get('/payments', admin, async (req, res) => {
+    const rows = await db.asUser(sessionUser(req).id, (q) =>
+      q<Payment>(
+        `SELECT p.id, h.label AS "houseLabel", p.amount::float8 AS amount, count(*)::int AS periods,
+           min(c.period_start)::text AS "firstPeriod", max(c.period_end)::text AS "lastPeriod",
+           p.created_at AS "submittedAt"
+         FROM payments p JOIN houses h ON h.id = p.house_id
+         JOIN payment_charges pc ON pc.payment_id = p.id JOIN charges c ON c.id = pc.charge_id
+         WHERE p.status = 'submitted'
+         GROUP BY p.id, h.label ORDER BY p.created_at`,
+      ),
+    );
+    res.json(rows);
+  });
+
+  /** Marca el cobro como revisado; falla si ya lo estaba. */
+  async function review(q: Query, paymentId: string, status: 'approved' | 'rejected', reason: string | null) {
+    const [payment] = await q<{ house_id: string }>('SELECT house_id FROM payments WHERE id = $1', [paymentId]);
+    if (!payment) throw new HttpError(404, 'Pago no encontrado');
+    await lockHouse(q, payment.house_id);
+    const [updated] = await q<{ amount: string }>(
+      `UPDATE payments SET status = $2, rejection_reason = $3, reviewed_by = app_user_id(), reviewed_at = now()
+       WHERE id = $1 AND status = 'submitted' RETURNING amount`,
+      [paymentId, status, reason],
+    );
+    if (!updated) throw new HttpError(409, 'Este pago ya fue revisado');
+    return updated;
+  }
+
+  router.post('/payments/:id/approve', admin, async (req, res) => {
+    const paymentId = id(req.params['id'], 'Pago');
+    await db.asUser(sessionUser(req).id, async (q) => {
+      const { amount } = await review(q, paymentId, 'approved', null);
+      await q(
+        `UPDATE charges SET status = 'paid'
+         WHERE id IN (SELECT charge_id FROM payment_charges WHERE payment_id = $1)`,
+        [paymentId],
+      );
+      await q(
+        `INSERT INTO ledger_entries (kind, category, amount, payment_id, entry_date, recorded_by)
+         VALUES ('income', 'Cuota de vigilancia', $1, $2, ${today('$3')}, app_user_id())`,
+        [amount, paymentId, now()],
+      );
+    });
+    res.status(204).end();
+  });
+
+  router.post('/payments/:id/reject', admin, async (req, res) => {
+    const paymentId = id(req.params['id'], 'Pago');
+    const { reason } = rejectPaymentSchema.parse(req.body);
+    await db.asUser(sessionUser(req).id, (q) => review(q, paymentId, 'rejected', reason));
+    res.status(204).end();
+  });
+
+  router.post('/charges/:id/cancel', admin, async (req, res) => {
+    const chargeId = id(req.params['id'], 'Cargo');
+    await db.asUser(sessionUser(req).id, async (q) => {
+      const [charge] = await q<{ house_id: string }>('SELECT house_id FROM charges WHERE id = $1', [chargeId]);
+      if (!charge) throw new HttpError(404, 'Cargo no encontrado');
+      await lockHouse(q, charge.house_id);
+      const done = await q(
+        `UPDATE charges c SET status = 'cancelled' WHERE c.id = $1 AND c.status = 'pending' AND NOT ${IN_REVIEW}
+         RETURNING c.id`,
+        [chargeId],
+      );
+      if (!done.length) throw new HttpError(409, 'Ese cargo ya está pagado, condonado o en revisión');
+    });
+    res.status(204).end();
+  });
+
+  return router;
+}

@@ -137,3 +137,60 @@ export interface ValidationResponse {
 export interface RegisterResponse extends ValidationResponse {
   registered: boolean;
 }
+
+export type Frequency = 'weekly' | 'biweekly' | 'monthly';
+export type ChargeStatus = 'pending' | 'in_review' | 'paid' | 'cancelled';
+
+export const feeSchema = z.object({
+  amount: z
+    .number('Escribe el monto')
+    .positive('El monto debe ser mayor que cero')
+    .max(100_000, 'El monto es demasiado grande')
+    .multipleOf(0.01, 'El monto admite dos decimales'),
+  frequency: z.enum(['weekly', 'biweekly', 'monthly']),
+  startsOn: z.iso.date('Elige la fecha de inicio'),
+});
+/** Deuda de antes de que el departamento se registrara en la aplicación. */
+export const previousDebtSchema = z.object({
+  amount: feeSchema.shape.amount,
+  date: z.iso.date('Elige la fecha del adeudo'),
+});
+export const submitPaymentSchema = z.object({ houseId: z.uuid(), chargeIds: z.array(z.uuid()).min(1).max(120) });
+export const rejectPaymentSchema = z.object({ reason: z.string().trim().min(3, 'Escribe el motivo').max(200) });
+
+export type FeeRequest = z.infer<typeof feeSchema>;
+export interface Fee extends FeeRequest {
+  /** Periodicidad e inicio ya no se pueden cambiar porque hay cargos. */
+  locked: boolean;
+}
+export interface Charge {
+  id: string;
+  houseId: string;
+  houseLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+  status: ChargeStatus;
+  overdue: boolean;
+  /** Adeudo anterior capturado a mano; inicio y fin son la misma fecha. */
+  previous: boolean;
+}
+export interface HouseBalance {
+  id: string;
+  label: string;
+  residents: string | null;
+  pendingCount: number;
+  pendingTotal: number;
+  overdueCount: number;
+  overdueTotal: number;
+  inReviewCount: number;
+}
+export interface Payment {
+  id: string;
+  houseLabel: string;
+  amount: number;
+  periods: number;
+  firstPeriod: string;
+  lastPeriod: string;
+  submittedAt: string;
+}

@@ -1,6 +1,6 @@
 # Villas Manzanares
 
-PWA para administrar la privada. Esta primera fase incluye el control de acceso por QR; el resto de los módulos está modelado en la base de datos.
+PWA para administrar la privada. Incluye control de acceso por QR, registro de residentes y cobro de cuotas en efectivo; el resto de los módulos está modelado en la base de datos.
 
 ## Requisitos
 Node.js 24.15 o superior. No hace falta instalar PostgreSQL: en local se usa PGlite.
@@ -26,6 +26,13 @@ Contraseña de todos: `Manzanares2026!`
 | Guardia | guardia@villas.test | 5500000002 |
 | Vecino (Edificio A, 101) | vecino1@villas.test | 5500000003 |
 | Vecino (Edificio A, 102) | vecino2@villas.test | 5500000004 |
+
+## Cuotas
+1. El administrador configura el monto, la periodicidad y desde cuándo se cobra.
+2. Cada departamento debe desde el periodo en que se registra. Lo anterior se captura como «adeudo anterior», y un departamento vacío puede desactivarse.
+3. El guardia registra el efectivo y el administrador lo aprueba o rechaza.
+
+Todavía no hay comprobantes de transferencia, pagos adelantados o parciales, egresos ni recibos.
 
 ## Probar la cámara desde un celular
 El navegador solo permite usar la cámara en `localhost` o con HTTPS. Con el celular en la misma red:
