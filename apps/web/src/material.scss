@@ -1,0 +1,40 @@
+@use '@angular/material' as mat;
+
+// Tema de Angular Material con los colores de DESIGN.md.
+html {
+  color-scheme: light;
+  @include mat.theme((
+    color: (primary: mat.$green-palette, theme-type: light),
+    typography: system-ui,
+    density: 0,
+  ));
+  @include mat.theme-overrides((
+    primary: #0b5019,
+    on-primary: #ffffff,
+    secondary-container: #e8f3ea,
+    on-secondary-container: #0b5019,
+    error: #c00a0e,
+    on-error: #ffffff,
+    surface: #ffffff,
+    on-surface: #1a1a1a,
+    background: #f7f6f3,
+  ));
+  // Controles táctiles de 48 px como mínimo.
+  @include mat.button-overrides((
+    filled-container-height: 48px,
+    outlined-container-height: 48px,
+    text-container-height: 48px,
+  ));
+  @include mat.button-toggle-overrides((height: 48px));
+}
+
+// El reinicio de estilos de Tailwind dibuja una línea dentro del borde de los campos.
+.mdc-notched-outline__notch {
+  border-right-style: none;
+}
+
+// En el celular el margen de las celdas parte los nombres en dos líneas.
+.mat-mdc-table .mat-mdc-header-cell,
+.mat-mdc-table .mat-mdc-cell {
+  padding: 0 6px;
+}

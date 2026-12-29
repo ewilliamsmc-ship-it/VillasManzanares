@@ -1,19 +1,23 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
 import { resetPasswordSchema } from '@vm/shared';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage } from '../../core/error-message';
 
 @Component({
   selector: 'app-reset-password',
+  imports: [MatButtonModule, MatInputModule],
   template: `
     <div class="space-y-2 border-t border-stone-200 pt-4">
-      <label class="label">Nueva contraseña (si la olvidó)
-        <input class="field" type="text" autocomplete="off" [value]="password()"
+      <mat-form-field appearance="outline" class="w-full" subscriptSizing="dynamic">
+        <mat-label>Nueva contraseña (si la olvidó)</mat-label>
+        <input matInput type="text" autocomplete="off" [value]="password()"
           (input)="password.set($any($event.target).value)" (keydown.enter)="$event.preventDefault(); save()" />
-      </label>
+      </mat-form-field>
       @if (message()) { <p role="status" class="font-semibold">{{ message() }}</p> }
-      <button type="button" class="btn-secondary w-full" [disabled]="busy() || !password()" (click)="save()">
+      <button matButton="outlined" type="button" class="w-full" [disabled]="busy() || !password()" (click)="save()">
         Restablecer contraseña
       </button>
     </div>

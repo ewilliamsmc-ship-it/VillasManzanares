@@ -45,7 +45,7 @@ flowchart LR
 ```
 
 ### Stack
-Angular 22 con `@angular/service-worker`, Tailwind CSS 4, Express 5, TypeScript (la versión que admita Angular), PGlite 0.6 en local y `pg` en producción, `zod`, `jose` (sesión JWT), `qrcode`, `@zxing/browser` y Vitest. Las contraseñas usan `scrypt` de Node, sin dependencias nativas.
+Angular 22 con `@angular/service-worker`, Angular Material (por ahora en «Residentes»), Tailwind CSS 4, Express 5, TypeScript (la versión que admita Angular), PGlite 0.6 en local y `pg` en producción, `zod`, `jose` (sesión JWT), `qrcode`, `@zxing/browser` y Vitest. Las contraseñas usan `scrypt` de Node, sin dependencias nativas.
 
 ### Estructura de carpetas
 ```
