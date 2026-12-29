@@ -1,0 +1,54 @@
+# Villas Manzanares
+
+PWA para administrar la privada. Esta primera fase incluye el control de acceso por QR; el resto de los módulos está modelado en la base de datos.
+
+## Requisitos
+Node.js 24.15 o superior. No hace falta instalar PostgreSQL: en local se usa PGlite.
+
+## Arranque
+```bash
+npm install
+npm run setup      # crea apps/api/.env y los usuarios de prueba (solo la primera vez)
+npm run dev:api    # terminal 1: http://localhost:3000
+npm run dev:web    # terminal 2: http://localhost:4200
+```
+
+PGlite admite un solo proceso: detén la API antes de ejecutar `npm run setup` otra vez.
+
+## Usuarios de prueba
+Contraseña de todos: `Manzanares2026!`
+
+| Rol | Correo | Teléfono |
+| --- | --- | --- |
+| Administrador | admin@villas.test | 5500000001 |
+| Guardia | guardia@villas.test | 5500000002 |
+| Vecino (Casa 1) | vecino1@villas.test | 5500000003 |
+| Vecino (Casa 2) | vecino2@villas.test | 5500000004 |
+
+## Probar la cámara desde un celular
+El navegador solo permite usar la cámara en `localhost` o con HTTPS. Con el celular en la misma red:
+
+```bash
+npm run start -w web -- --host 0.0.0.0 --ssl
+```
+
+Abre `https://IP-DE-TU-EQUIPO:4200` y acepta el aviso del certificado temporal. Hazlo solo en una red de confianza: expone la aplicación con los usuarios de prueba.
+
+## Pruebas y compilación
+```bash
+npm test
+npm run build
+```
+
+## Antes de producción
+- Usar un PostgreSQL de servidor (`DATABASE_URL`) y repetir ahí las pruebas.
+- No crear los usuarios de prueba y generar secretos nuevos.
+- Servir `apps/web/dist/web/browser` con HTTPS y dirigir `/api` a la API.
+- Si hay un proxy delante de la API, configurar `trust proxy` para que el límite de intentos use la IP real.
+- Definir cuánto tiempo se conservan los datos de visitantes.
+- No existe todavía un panel para dar de alta usuarios y casas.
+
+## Documentos
+- [Requerimientos](requerimientos.md)
+- [Diseño de solución](_bmad-output/arquitectura/solution-design-control-acceso.md)
+- [Guía de diseño](DESIGN.md)
