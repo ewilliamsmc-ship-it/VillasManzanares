@@ -9,7 +9,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "tsc -p tsconfig.json --noEmit && vitest run",
-    "db:seed": "tsx db/seed/seed.ts"
+    "db:seed": "tsx db/seed/seed.ts",
+    "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

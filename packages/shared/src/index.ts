@@ -71,22 +71,27 @@ const optional = <T extends z.ZodType>(schema: T) =>
 const locationPart = (name: string) =>
   z.string().trim().toUpperCase().min(1, `Escribe el ${name}`).max(10, `El ${name} es demasiado largo`);
 
+const contactFields = {
+  email: optional(z.string().trim().toLowerCase().pipe(z.email('Correo inválido'))),
+  phone: optional(
+    z.string().transform(normalizeIdentifier).pipe(z.string().regex(/^\+?\d{10,15}$/, 'El teléfono debe tener al menos 10 dígitos')),
+  ),
+};
+const newPasswordSchema = z.string().min(8, 'La contraseña necesita 8 caracteres o más').max(200);
+
 const residentFields = z.object({
   fullName: z.string().trim().min(3, 'Escribe el nombre completo').max(80),
   building: locationPart('edificio'),
   apartment: locationPart('departamento'),
   relationship: z.enum(['owner', 'tenant', 'family']),
-  email: optional(z.string().trim().toLowerCase().pipe(z.email('Correo inválido'))),
-  phone: optional(
-    z.string().transform(normalizeIdentifier).pipe(z.string().regex(/^\+?\d{10,15}$/, 'El teléfono debe tener al menos 10 dígitos')),
-  ),
+  ...contactFields,
 });
 const hasContact = (r: { email?: string; phone?: string }) => Boolean(r.email || r.phone);
 const contactError = { message: 'Escribe un teléfono o un correo', path: ['phone'] };
 
 export const updateResidentSchema = residentFields.refine(hasContact, contactError);
 export const createResidentSchema = residentFields
-  .extend({ password: z.string().min(8, 'La contraseña necesita 8 caracteres o más').max(200) })
+  .extend({ password: newPasswordSchema })
   .refine(hasContact, contactError);
 
 export type Relationship = 'owner' | 'tenant' | 'family';
@@ -193,4 +198,28 @@ export interface Payment {
   firstPeriod: string;
   lastPeriod: string;
   submittedAt: string;
+}
+
+export const createStaffSchema = z
+  .object({
+    fullName: z.string().trim().min(3, 'Escribe el nombre completo').max(80),
+    role: z.enum(['admin', 'guard']),
+    ...contactFields,
+    password: newPasswordSchema,
+  })
+  .refine(hasContact, contactError);
+export const resetPasswordSchema = z.object({ password: newPasswordSchema });
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Escribe tu contraseña actual').max(200),
+  newPassword: newPasswordSchema,
+});
+
+export type CreateStaffRequest = z.input<typeof createStaffSchema>;
+export interface Staff {
+  id: string;
+  fullName: string;
+  role: 'admin' | 'guard';
+  email: string | null;
+  phone: string | null;
+  isActive: boolean;
 }

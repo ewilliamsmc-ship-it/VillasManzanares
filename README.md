@@ -1,6 +1,6 @@
 # Villas Manzanares
 
-PWA para administrar la privada. Incluye control de acceso por QR, registro de residentes y cobro de cuotas en efectivo; el resto de los módulos está modelado en la base de datos.
+PWA para administrar la privada. Incluye control de acceso por QR, registro de residentes, cuentas del equipo y cobro de cuotas en efectivo; el resto de los módulos está modelado en la base de datos.
 
 ## Requisitos
 Node.js 24.15 o superior. No hace falta instalar PostgreSQL: en local se usa PGlite.
@@ -27,6 +27,13 @@ Contraseña de todos: `Manzanares2026!`
 | Vecino (Edificio A, 101) | vecino1@villas.test | 5500000003 |
 | Vecino (Edificio A, 102) | vecino2@villas.test | 5500000004 |
 
+Son solo para desarrollo y se eliminan al liberar el sistema.
+
+## Cuentas
+- **Primer administrador:** en una base sin los usuarios de prueba, `npm run admin:create -w api` pide nombre, teléfono, correo y contraseña. La contraseña se ve al teclearla. Con PGlite, detén antes la API.
+- **Guardias y mesa directiva:** el administrador los agrega, da de baja y reactiva en «Equipo». No puede darse de baja a sí mismo.
+- **Contraseñas:** cada persona cambia la suya en «Cambiar contraseña». Si la olvidó, el administrador le asigna una nueva. En ambos casos se cierran sus otras sesiones.
+
 ## Cuotas
 1. El administrador configura el monto, la periodicidad y desde cuándo se cobra.
 2. Cada departamento debe desde el periodo en que se registra. Lo anterior se captura como «adeudo anterior», y un departamento vacío puede desactivarse.
@@ -51,11 +58,10 @@ npm run build
 
 ## Antes de producción
 - Usar un PostgreSQL de servidor (`DATABASE_URL`) y repetir ahí las pruebas.
-- No crear los usuarios de prueba y generar secretos nuevos.
+- Partir de una base vacía: no ejecutar `npm run setup` (así no existen los usuarios de prueba), generar secretos nuevos y crear el primer administrador.
 - Servir `apps/web/dist/web/browser` con HTTPS y dirigir `/api` a la API.
 - Si hay un proxy delante de la API, configurar `trust proxy` para que el límite de intentos use la IP real.
 - Definir cuánto tiempo se conservan los datos de visitantes.
-- El panel del administrador registra, edita y da de baja residentes, pero todavía no se puede cambiar su contraseña.
 
 ## Documentos
 - [Requerimientos](requerimientos.md)

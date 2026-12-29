@@ -88,7 +88,7 @@ erDiagram
 
 | Tabla | Campos clave y restricciones |
 | --- | --- |
-| `users` | `full_name`, `email`, `phone`, `password_hash`, `role` (`admin`\|`resident`\|`guard`), `is_active`. Correo o teléfono obligatorio; ambos únicos (correo sin distinguir mayúsculas) |
+| `users` | `full_name`, `email`, `phone`, `password_hash`, `password_version`, `role` (`admin`\|`resident`\|`guard`), `is_active`. Correo o teléfono obligatorio; ambos únicos (correo sin distinguir mayúsculas) |
 | `houses` | `billed_from`, `label` único, `building` + `apartment` (únicos en conjunto), `notes`, `is_active` |
 | `house_members` | PK (`house_id`, `user_id`), `relationship` (`owner`\|`tenant`\|`family`) |
 | `visit_passes` | `house_id`, `created_by`, `visitor_name`, `visitor_plate`, `kind` (`temporary`\|`recurring`), `valid_from`, `valid_until`, `weekdays smallint[]` (1 = lunes), `daily_start time`, `daily_end time`, `code_hash` único, `code_version`, `revoked_at`, `revoked_by`. `valid_until > valid_from`; los recurrentes exigen días y horario con inicio < fin |
@@ -141,6 +141,10 @@ sequenceDiagram
 | Endpoint | Rol | Función |
 | --- | --- | --- |
 | `POST /auth/login`, `GET /auth/me` | Todos | Sesión |
+| `POST /auth/password` | Todos | Cambiar la contraseña propia |
+| `GET /accounts/staff`, `POST /accounts/staff` | Admin | Guardias y mesa directiva |
+| `POST /accounts/staff/:id/deactivate`, `.../reactivate` | Admin | Baja y reactivación (no la propia) |
+| `POST /accounts/:id/password` | Admin | Restablecer la contraseña de otra cuenta |
 | `GET /residents`, `POST /residents` | Admin | Tabla y registro de residentes |
 | `PUT /residents/:id`, `POST /residents/:id/deactivate`, `.../reactivate` | Admin | Editar, dar de baja y reactivar |
 | `/finance/*` | Según rol | Cuota, adeudos, cobros en caseta, aprobación y estado de cuenta |
@@ -159,7 +163,7 @@ Un pase también cuenta como revocado si su casa o quien lo creó dejan de estar
 **Registro.** La entrada vuelve a validar el pase. La salida se permite aunque el pase haya vencido o se haya revocado, siempre que exista una entrada sin salida. Repetir el mismo registro en pocos segundos no crea duplicados.
 
 ## Operación y seguridad
-- Sesión con JWT de 12 horas; la cuenta desactivada se rechaza en cada petición.
+- Sesión con JWT de 12 horas; la cuenta desactivada se rechaza en cada petición. Al cambiar o restablecer la contraseña sube `password_version` y los tokens anteriores dejan de valer.
 - Límite de intentos en el inicio de sesión y en la validación.
 - Secretos (`JWT_SECRET`, `PASS_CODE_SECRET`) en `.env`, fuera de Git. Cambiar `PASS_CODE_SECRET` invalida todos los pases.
 - Sin conexión, la PWA abre pero no valida: el guardia ve un aviso claro.

@@ -11,6 +11,12 @@ export const roleGuard = (role: Role): CanActivateFn => async () => {
   return user.role === role || router.parseUrl(homeFor[user.role]);
 };
 
+export const signedInGuard: CanActivateFn = async () => {
+  const session = inject(SessionService);
+  const router = inject(Router);
+  return (await session.restore()) ? true : router.parseUrl('/entrar');
+};
+
 export const homeRedirect: CanActivateFn = async () => {
   const session = inject(SessionService);
   const router = inject(Router);

@@ -30,6 +30,11 @@ export class SessionService {
     await this.router.navigateByUrl(homeFor[user.role]);
   }
 
+  /** Sustituye el token tras cambiar la contraseña. */
+  renew(token: string): void {
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+
   /** Recupera la sesión guardada al recargar la página. */
   async restore(): Promise<SessionUser | null> {
     if (this.current() || !this.token) return this.current();

@@ -28,6 +28,7 @@ export function loadConfig(): Config {
     jwtSecret: secret('JWT_SECRET'),
     passCodeSecret: secret('PASS_CODE_SECRET'),
     databaseUrl: process.env.DATABASE_URL || undefined,
-    dataDir: fileURLToPath(new URL('.pglite', apiRoot)),
+    // PGLITE_DIR permite usar otra carpeta de datos, por ejemplo para ensayos.
+    dataDir: process.env.PGLITE_DIR || fileURLToPath(new URL('.pglite', apiRoot)),
   };
 }

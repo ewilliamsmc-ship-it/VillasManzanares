@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler, type Express } from 'express';
 import { ZodError } from 'zod';
 import type { Database } from './db/database.js';
 import { HttpError } from './errors.js';
+import { accountRoutes } from './modules/accounts/routes.js';
 import { accessRoutes } from './modules/access/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { financeRoutes } from './modules/finance/routes.js';
@@ -29,6 +30,7 @@ export function createApp({ db, jwtSecret, passCodeSecret, now = () => new Date(
   app.use('/api/access', accessRoutes({ db, jwtSecret, now }));
   app.use('/api/residents', residentRoutes(db, jwtSecret, now));
   app.use('/api/finance', financeRoutes({ db, jwtSecret, now }));
+  app.use('/api/accounts', accountRoutes(db, jwtSecret));
   app.use('/api', () => {
     throw new HttpError(404, 'No encontrado');
   });

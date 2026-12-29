@@ -3,5 +3,5 @@
     "target": "ES2023", "module": "nodenext", "strict": true, "skipLibCheck": true,
     "noImplicitReturns": true, "types": ["node"]
   },
-  "include": ["src", "test", "db/seed"]
+  "include": ["src", "test", "db/seed", "scripts"]
 }

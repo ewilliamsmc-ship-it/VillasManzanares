@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { homeRedirect, roleGuard } from './core/guards';
+import { homeRedirect, roleGuard, signedInGuard } from './core/guards';
 
 export const routes: Routes = [
   { path: 'entrar', loadComponent: () => import('./features/auth/login').then((m) => m.Login) },
@@ -32,6 +32,16 @@ export const routes: Routes = [
     path: 'cuotas',
     canActivate: [roleGuard('admin')],
     loadComponent: () => import('./features/finance/dues').then((m) => m.Dues),
+  },
+  {
+    path: 'equipo',
+    canActivate: [roleGuard('admin')],
+    loadComponent: () => import('./features/admin/team').then((m) => m.Team),
+  },
+  {
+    path: 'contrasena',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./features/account/password').then((m) => m.ChangePassword),
   },
   { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
   { path: '**', redirectTo: '' },

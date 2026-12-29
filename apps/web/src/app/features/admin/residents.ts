@@ -5,6 +5,7 @@ import { createResidentSchema, updateResidentSchema, type CreateResidentRequest,
 import { firstValueFrom, Observable } from 'rxjs';
 import { errorMessage } from '../../core/error-message';
 import { Page } from '../../shared/page';
+import { ResetPassword } from './reset-password';
 
 const emptyForm = (): CreateResidentRequest => ({
   fullName: '',
@@ -18,7 +19,7 @@ const emptyForm = (): CreateResidentRequest => ({
 
 @Component({
   selector: 'app-residents',
-  imports: [Page, FormsModule],
+  imports: [Page, FormsModule, ResetPassword],
   template: `
     <app-page title="Residentes">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
@@ -63,6 +64,9 @@ const emptyForm = (): CreateResidentRequest => ({
             <button class="btn-primary" [disabled]="busy()">Guardar</button>
           </div>
           @if (editing(); as resident) {
+            @if (resident.isActive) {
+              <app-reset-password [userId]="resident.id" />
+            }
             <div class="space-y-2 border-t border-stone-200 pt-4">
               @if (!resident.isActive) {
                 <p>Está dado de baja. Al reactivarlo podrá volver a entrar; sus pases anteriores siguen revocados.</p>
