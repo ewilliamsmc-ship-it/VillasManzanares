@@ -223,3 +223,53 @@ export interface Staff {
   phone: string | null;
   isActive: boolean;
 }
+
+export const EXPENSE_CATEGORIES = ['Vigilancia', 'Mantenimiento', 'Servicios', 'Limpieza', 'Administración', 'Otros'] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const openingSchema = z.object({
+  amount: z
+    .number('Escribe el saldo')
+    .min(0, 'El saldo no puede ser negativo')
+    .max(10_000_000, 'El monto es demasiado grande')
+    .multipleOf(0.01, 'El monto admite dos decimales'),
+  date: z.iso.date('Elige la fecha'),
+});
+export const expenseSchema = z.object({
+  concept: z.string().trim().min(3, 'Escribe en qué se gastó').max(120),
+  category: z.enum(EXPENSE_CATEGORIES),
+  amount: z
+    .number('Escribe el monto')
+    .positive('El monto debe ser mayor que cero')
+    .max(1_000_000, 'El monto es demasiado grande')
+    .multipleOf(0.01, 'El monto admite dos decimales'),
+  date: z.iso.date('Elige la fecha'),
+  /** Foto JPEG en base64. */
+  receipt: z.string().min(1, 'Agrega la foto del comprobante'),
+});
+export const cancelExpenseSchema = rejectPaymentSchema;
+export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido');
+
+export type OpeningRequest = z.infer<typeof openingSchema>;
+export type ExpenseRequest = z.infer<typeof expenseSchema>;
+export interface Expense {
+  id: string;
+  concept: string;
+  category: string;
+  amount: number;
+  date: string;
+  /** Si tiene motivo, el egreso está cancelado y no cuenta en el saldo. */
+  cancelReason: string | null;
+}
+export interface CashReport {
+  month: string;
+  opening: OpeningRequest | null;
+  /** Nulos si no hay saldo inicial o el mes es anterior a él. */
+  balanceStart: number | null;
+  balanceEnd: number | null;
+  incomeTotal: number;
+  expenseTotal: number;
+  /** Ingresos agrupados: el reporte no dice quién pagó. */
+  income: { category: string; count: number; total: number }[];
+  expenses: Expense[];
+}

@@ -78,7 +78,7 @@ describe('cuentas', () => {
         return result;
       },
     };
-    return createApp({ db, jwtSecret: 'j'.repeat(32), passCodeSecret: 'p'.repeat(32), now: () => ctx.clock.now });
+    return createApp({ db, jwtSecret: 'j'.repeat(32), passCodeSecret: 'p'.repeat(32), uploadsDir: ctx.uploadsDir, now: () => ctx.clock.now });
   };
   const bumpVersion = (id: string) =>
     ctx.db.asOwner((q) => q('UPDATE users SET password_version = password_version + 1 WHERE id = $1', [id]));

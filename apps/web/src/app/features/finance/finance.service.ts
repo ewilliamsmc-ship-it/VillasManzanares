@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Charge, Fee, FeeRequest, HouseBalance, Payment } from '@vm/shared';
+import type { CashReport, Charge, ExpenseRequest, Fee, FeeRequest, HouseBalance, OpeningRequest, Payment } from '@vm/shared';
 import { firstValueFrom } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
@@ -40,6 +40,21 @@ export class FinanceService {
   }
   reject(id: string, reason: string) {
     return firstValueFrom(this.http.post<void>(`${this.base}/payments/${id}/reject`, { reason }));
+  }
+  report(month: string) {
+    return firstValueFrom(this.http.get<CashReport>(`${this.base}/report`, { params: { month } }));
+  }
+  saveOpening(opening: OpeningRequest) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/opening`, opening));
+  }
+  addExpense(expense: ExpenseRequest) {
+    return firstValueFrom(this.http.post<{ id: string }>(`${this.base}/expenses`, expense));
+  }
+  receipt(id: string) {
+    return firstValueFrom(this.http.get(`${this.base}/expenses/${id}/receipt`, { responseType: 'blob' }));
+  }
+  cancelExpense(id: string, reason: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/expenses/${id}/cancel`, { reason }));
   }
   cancelCharge(id: string) {
     return firstValueFrom(this.http.post<void>(`${this.base}/charges/${id}/cancel`, {}));

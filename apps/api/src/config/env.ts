@@ -7,6 +7,7 @@ export interface Config {
   passCodeSecret: string;
   databaseUrl?: string;
   dataDir: string;
+  uploadsDir: string;
 }
 
 const apiRoot = new URL('../../', import.meta.url);
@@ -30,5 +31,6 @@ export function loadConfig(): Config {
     databaseUrl: process.env.DATABASE_URL || undefined,
     // PGLITE_DIR permite usar otra carpeta de datos, por ejemplo para ensayos.
     dataDir: process.env.PGLITE_DIR || fileURLToPath(new URL('.pglite', apiRoot)),
+    uploadsDir: process.env.UPLOADS_DIR || fileURLToPath(new URL('.uploads', apiRoot)),
   };
 }

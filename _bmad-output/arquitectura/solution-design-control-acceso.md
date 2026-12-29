@@ -148,6 +148,9 @@ sequenceDiagram
 | `GET /residents`, `POST /residents` | Admin | Tabla y registro de residentes |
 | `PUT /residents/:id`, `POST /residents/:id/deactivate`, `.../reactivate` | Admin | Editar, dar de baja y reactivar |
 | `/finance/*` | Según rol | Cuota, adeudos, cobros en caseta, aprobación y estado de cuenta |
+| `GET /finance/report?month=AAAA-MM` | Admin, vecino | Ingresos, egresos y saldo del mes |
+| `POST /finance/opening`, `POST /finance/expenses` | Admin | Saldo inicial y egresos con foto |
+| `GET /finance/expenses/:id/receipt`, `POST .../cancel` | Admin | Comprobante y cancelación |
 | `GET /passes`, `POST /passes` | Vecino | Listar y crear |
 | `GET /passes/:id/code` | Vecino | Volver a mostrar el QR |
 | `POST /passes/:id/revoke` | Vecino, admin | Revocar |

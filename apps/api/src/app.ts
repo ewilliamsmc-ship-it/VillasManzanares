@@ -5,6 +5,8 @@ import { HttpError } from './errors.js';
 import { accountRoutes } from './modules/accounts/routes.js';
 import { accessRoutes } from './modules/access/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { requireRole } from './modules/auth/session.js';
+import { cashRoutes } from './modules/finance/cash.js';
 import { financeRoutes } from './modules/finance/routes.js';
 import { passRoutes } from './modules/passes/routes.js';
 import { residentRoutes } from './modules/residents/routes.js';
@@ -13,12 +15,16 @@ export interface AppOptions {
   db: Database;
   jwtSecret: string;
   passCodeSecret: string;
+  /** Carpeta de las fotos de comprobantes. */
+  uploadsDir: string;
   now?: () => Date;
 }
 
-export function createApp({ db, jwtSecret, passCodeSecret, now = () => new Date() }: AppOptions): Express {
+export function createApp({ db, jwtSecret, passCodeSecret, uploadsDir, now = () => new Date() }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Solo el alta de egresos admite una foto, y la sesión se comprueba antes de leerla.
+  app.post('/api/finance/expenses', requireRole(db, jwtSecret, 'admin'), express.json({ limit: '7mb' }));
   app.use(express.json({ limit: '10kb' }));
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -30,6 +36,7 @@ export function createApp({ db, jwtSecret, passCodeSecret, now = () => new Date(
   app.use('/api/access', accessRoutes({ db, jwtSecret, now }));
   app.use('/api/residents', residentRoutes(db, jwtSecret, now));
   app.use('/api/finance', financeRoutes({ db, jwtSecret, now }));
+  app.use('/api/finance', cashRoutes({ db, jwtSecret, uploadsDir, now }));
   app.use('/api/accounts', accountRoutes(db, jwtSecret));
   app.use('/api', () => {
     throw new HttpError(404, 'No encontrado');

@@ -6,5 +6,6 @@ coverage/
 .env.*
 !.env.example
 .pglite/
+.uploads/
 *.log
 .claude/settings.local.json

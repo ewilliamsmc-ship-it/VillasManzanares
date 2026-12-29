@@ -4,9 +4,9 @@ import type { Role } from '@vm/shared';
 import { SessionService } from '../core/session.service';
 
 const SECTIONS: Record<Role, { path: string; label: string }[]> = {
-  resident: [{ path: '/pases', label: 'Pases' }, { path: '/cuenta', label: 'Estado de cuenta' }],
+  resident: [{ path: '/pases', label: 'Pases' }, { path: '/cuenta', label: 'Estado de cuenta' }, { path: '/finanzas', label: 'Finanzas' }],
   guard: [{ path: '/caseta', label: 'Accesos' }, { path: '/cobros', label: 'Cobros' }],
-  admin: [{ path: '/admin', label: 'Residentes' }, { path: '/cuotas', label: 'Cuotas' }, { path: '/equipo', label: 'Equipo' }],
+  admin: [{ path: '/admin', label: 'Residentes' }, { path: '/cuotas', label: 'Cuotas' }, { path: '/caja', label: 'Caja' }, { path: '/equipo', label: 'Equipo' }],
 };
 
 @Component({
