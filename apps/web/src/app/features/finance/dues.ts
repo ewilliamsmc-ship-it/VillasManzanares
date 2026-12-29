@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { feeSchema, previousDebtSchema, type Charge, type Fee, type Frequency, type HouseBalance, type Payment } from '@vm/shared';
@@ -10,7 +13,7 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
 
 @Component({
   selector: 'app-dues',
-  imports: [Page, FormsModule],
+  imports: [Page, FormsModule, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page title="Cuotas">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
@@ -20,26 +23,29 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
         @if (editing()) {
           <form class="card space-y-3" (ngSubmit)="saveFee()">
             <h2 class="text-lg font-bold text-brand-green">Cuota de vigilancia</h2>
-            <label class="label">Monto por departamento (MXN)
-              <input class="field" type="number" inputmode="decimal" min="0" step="0.01" name="amount" [(ngModel)]="amount" />
-            </label>
-            <label class="label">Periodicidad
-              <select class="field" name="frequency" [(ngModel)]="frequency" [disabled]="!!fee()?.locked">
-                <option value="weekly">Semanal</option>
-                <option value="biweekly">Quincenal</option>
-                <option value="monthly">Mensual</option>
-              </select>
-            </label>
-            <label class="label">Se cobra desde
-              <input class="field" type="date" name="startsOn" [(ngModel)]="startsOn" [disabled]="!!fee()?.locked" />
-            </label>
+            <mat-form-field>
+              <mat-label>Monto por departamento (MXN)</mat-label>
+              <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="amount" [(ngModel)]="amount" />
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Periodicidad</mat-label>
+              <mat-select name="frequency" [(ngModel)]="frequency" [disabled]="!!fee()?.locked">
+                <mat-option value="weekly">Semanal</mat-option>
+                <mat-option value="biweekly">Quincenal</mat-option>
+                <mat-option value="monthly">Mensual</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Se cobra desde</mat-label>
+              <input matInput type="date" name="startsOn" [(ngModel)]="startsOn" [disabled]="!!fee()?.locked" />
+            </mat-form-field>
             <p class="text-sm">
               @if (fee()?.locked) { Ya hay cargos: el nuevo monto aplica a los periodos siguientes. }
               @else { Cada departamento debe desde esta fecha o desde que se registró, lo que sea posterior. Periodicidad y fecha no se podrán cambiar después. }
             </p>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" class="btn-secondary" (click)="editing.set(false)">Cancelar</button>
-              <button class="btn-primary" [disabled]="busy()">Guardar</button>
+              <button type="button" matButton="outlined" (click)="editing.set(false)">Cancelar</button>
+              <button matButton="filled" [disabled]="busy()">Guardar</button>
             </div>
           </form>
         } @else {
@@ -52,7 +58,7 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
                 <p>Sin configurar</p>
               }
             </div>
-            <button type="button" class="btn-secondary" (click)="openFee()">{{ fee() ? 'Cambiar' : 'Configurar' }}</button>
+            <button type="button" matButton="outlined" (click)="openFee()">{{ fee() ? 'Cambiar' : 'Configurar' }}</button>
           </section>
         }
 
@@ -62,18 +68,19 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
             <p class="flex justify-between font-bold"><span>{{ payment.houseLabel }}</span><span>{{ money(payment.amount) }}</span></p>
             <p class="text-sm">{{ payment.periods }} {{ payment.periods === 1 ? 'periodo' : 'periodos' }}: {{ period(payment.firstPeriod, payment.lastPeriod) }}</p>
             @if (rejecting() === payment.id) {
-              <label class="label">Motivo del rechazo
-                <input class="field" maxlength="200" [value]="reason()" (input)="reason.set($any($event.target).value)" />
-              </label>
+              <mat-form-field>
+                <mat-label>Motivo del rechazo</mat-label>
+                <input matInput maxlength="200" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+              </mat-form-field>
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" class="btn-secondary" (click)="rejecting.set('')">Cancelar</button>
-                <button type="button" class="btn-danger" [disabled]="busy() || reason().trim().length < 3"
+                <button type="button" matButton="outlined" (click)="rejecting.set('')">Cancelar</button>
+                <button type="button" matButton="outlined" class="danger" [disabled]="busy() || reason().trim().length < 3"
                   (click)="reject(payment)">Confirmar rechazo</button>
               </div>
             } @else {
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" class="btn-primary" [disabled]="busy()" (click)="approve(payment)">Aprobar</button>
-                <button type="button" class="btn-danger" (click)="rejecting.set(payment.id); reason.set('')">Rechazar</button>
+                <button type="button" matButton="filled" [disabled]="busy()" (click)="approve(payment)">Aprobar</button>
+                <button type="button" matButton="outlined" class="danger" (click)="rejecting.set(payment.id); reason.set('')">Rechazar</button>
               </div>
             }
           </article>
@@ -84,26 +91,28 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
         @if (capturing()) {
           <form class="card space-y-3" (ngSubmit)="saveDebt()">
             <h2 class="text-lg font-bold text-brand-green">Adeudo anterior</h2>
-            <label class="label">Departamento
-              <select class="field" name="debtHouse" [(ngModel)]="debtHouse">
-                <option value="" disabled>Elige uno</option>
-                @for (house of houses(); track house.id) { <option [value]="house.id">{{ house.label }}</option> }
-              </select>
-            </label>
-            <label class="label">Monto que debe (MXN)
-              <input class="field" type="number" inputmode="decimal" min="0" step="0.01" name="debtAmount" [(ngModel)]="debtAmount" />
-            </label>
-            <label class="label">Deuda acumulada hasta
-              <input class="field" type="date" name="debtDate" [(ngModel)]="debtDate" />
-            </label>
+            <mat-form-field>
+              <mat-label>Departamento</mat-label>
+              <mat-select name="debtHouse" [(ngModel)]="debtHouse">
+                @for (house of houses(); track house.id) { <mat-option [value]="house.id">{{ house.label }}</mat-option> }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Monto que debe (MXN)</mat-label>
+              <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="debtAmount" [(ngModel)]="debtAmount" />
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Deuda acumulada hasta</mat-label>
+              <input matInput type="date" name="debtDate" [(ngModel)]="debtDate" />
+            </mat-form-field>
             <p class="text-sm">Se cobra completo, en un solo pago. Para cobrarlo en partes, captura varios con fechas distintas.</p>
             <div class="grid grid-cols-2 gap-2">
-              <button type="button" class="btn-secondary" (click)="capturing.set(false)">Cancelar</button>
-              <button class="btn-primary" [disabled]="busy() || !debtHouse">Guardar adeudo</button>
+              <button type="button" matButton="outlined" (click)="capturing.set(false)">Cancelar</button>
+              <button matButton="filled" [disabled]="busy() || !debtHouse">Guardar adeudo</button>
             </div>
           </form>
         } @else {
-          <button type="button" class="btn-secondary w-full" (click)="openDebt()">+ Capturar adeudo anterior</button>
+          <button type="button" matButton="outlined" class="w-full" (click)="openDebt()">+ Capturar adeudo anterior</button>
         }
 
         <h2 class="text-lg font-bold">Adeudos: {{ money(debt()) }} vencidos</h2>
@@ -115,7 +124,7 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
             </p>
             <p class="text-sm">{{ house.residents ?? 'Sin residentes activos' }}</p>
             <p class="text-sm">Vencidos: {{ house.overdueCount }} · Por pagar: {{ house.pendingCount }}</p>
-            <button type="button" class="btn-secondary w-full" [attr.aria-expanded]="expanded() === house.id"
+            <button type="button" matButton="outlined" class="w-full" [attr.aria-expanded]="expanded() === house.id"
               (click)="toggle(house)">{{ expanded() === house.id ? 'Ocultar periodos' : 'Ver periodos' }}</button>
             @if (expanded() === house.id) {
               <ul class="divide-y divide-stone-200">
@@ -125,9 +134,9 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
                     @if (charge.status === 'in_review') {
                       <span class="text-sm">En revisión</span>
                     } @else if (cancelling() === charge.id) {
-                      <button type="button" class="btn-danger" [disabled]="busy()" (click)="cancel(charge)">Sí, condonar</button>
+                      <button type="button" matButton="outlined" class="danger" [disabled]="busy()" (click)="cancel(charge)">Sí, condonar</button>
                     } @else {
-                      <button type="button" class="btn-secondary" (click)="cancelling.set(charge.id)">Condonar</button>
+                      <button type="button" matButton="outlined" (click)="cancelling.set(charge.id)">Condonar</button>
                     }
                   </li>
                 }
@@ -137,11 +146,11 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
               @if (removing() === house.id) {
                 <p class="font-semibold">Se desactivará y se condonarán {{ money(house.pendingTotal) }} pendientes.</p>
                 <div class="grid grid-cols-2 gap-2">
-                  <button type="button" class="btn-secondary" (click)="removing.set('')">Conservar</button>
-                  <button type="button" class="btn-danger" [disabled]="busy()" (click)="deactivate(house)">Sí, desactivar</button>
+                  <button type="button" matButton="outlined" (click)="removing.set('')">Conservar</button>
+                  <button type="button" matButton="outlined" class="danger" [disabled]="busy()" (click)="deactivate(house)">Sí, desactivar</button>
                 </div>
               } @else {
-                <button type="button" class="btn-danger w-full" (click)="removing.set(house.id)">Desactivar departamento</button>
+                <button type="button" matButton="outlined" class="danger w-full" (click)="removing.set(house.id)">Desactivar departamento</button>
               }
             }
           </article>

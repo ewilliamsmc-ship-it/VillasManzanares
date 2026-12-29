@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -13,7 +16,7 @@ const emptyForm = (): CreateStaffRequest => ({ fullName: '', role: 'guard', phon
 
 @Component({
   selector: 'app-team',
-  imports: [Page, FormsModule, ResetPassword],
+  imports: [Page, FormsModule, ResetPassword, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page title="Equipo">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
@@ -22,31 +25,37 @@ const emptyForm = (): CreateStaffRequest => ({ fullName: '', role: 'guard', phon
       @if (adding()) {
         <form class="card space-y-3" (ngSubmit)="save()">
           <h2 class="text-lg font-bold text-brand-green">Nueva cuenta del equipo</h2>
-          <label class="label">Nombre completo
-            <input class="field" name="fullName" maxlength="80" autocomplete="off" [(ngModel)]="form.fullName" />
-          </label>
-          <label class="label">Función
-            <select class="field" name="role" [(ngModel)]="form.role">
-              <option value="guard">Guardia</option>
-              <option value="admin">Mesa directiva (control total)</option>
-            </select>
-          </label>
-          <label class="label">Teléfono
-            <input class="field" type="tel" name="phone" autocomplete="off" [(ngModel)]="form.phone" />
-          </label>
-          <label class="label">Correo (opcional si hay teléfono)
-            <input class="field" type="email" name="email" autocomplete="off" [(ngModel)]="form.email" />
-          </label>
-          <label class="label">Contraseña inicial (8 caracteres o más)
-            <input class="field" type="text" name="password" autocomplete="off" [(ngModel)]="form.password" />
-          </label>
+          <mat-form-field>
+            <mat-label>Nombre completo</mat-label>
+            <input matInput name="fullName" maxlength="80" autocomplete="off" [(ngModel)]="form.fullName" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Función</mat-label>
+            <mat-select name="role" [(ngModel)]="form.role">
+              <mat-option value="guard">Guardia</mat-option>
+              <mat-option value="admin">Mesa directiva (control total)</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Teléfono</mat-label>
+            <input matInput type="tel" name="phone" autocomplete="off" [(ngModel)]="form.phone" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Correo (opcional si hay teléfono)</mat-label>
+            <input matInput type="email" name="email" autocomplete="off" [(ngModel)]="form.email" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Contraseña inicial</mat-label>
+            <input matInput type="text" name="password" autocomplete="off" [(ngModel)]="form.password" />
+            <mat-hint>8 caracteres o más</mat-hint>
+          </mat-form-field>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="btn-secondary" (click)="cancel()">Cancelar</button>
-            <button class="btn-primary" [disabled]="busy()">Guardar</button>
+            <button type="button" matButton="outlined" (click)="cancel()">Cancelar</button>
+            <button matButton="filled" [disabled]="busy()">Guardar</button>
           </div>
         </form>
       } @else {
-        <button type="button" class="btn-primary w-full" (click)="open()">+ Agregar guardia o administrador</button>
+        <button type="button" matButton="filled" class="w-full" (click)="open()">+ Agregar guardia o administrador</button>
       }
 
       @for (person of list(); track person.id) {
@@ -57,17 +66,17 @@ const emptyForm = (): CreateStaffRequest => ({ fullName: '', role: 'guard', phon
           @if (person.id === session.user()?.id) {
             <p class="text-sm">Es tu cuenta.</p>
           } @else {
-            <button type="button" class="btn-secondary w-full" [attr.aria-expanded]="managing() === person.id"
+            <button type="button" matButton="outlined" class="w-full" [attr.aria-expanded]="managing() === person.id"
               (click)="manage(person.id)">{{ managing() === person.id ? 'Cerrar' : 'Administrar' }}</button>
           }
           @if (managing() === person.id) {
             @if (person.isActive) {
-              <app-reset-password [userId]="person.id" />
-              <button type="button" class="btn-danger w-full" [disabled]="busy()" (click)="setActive(person, false)">
+              <app-reset-password class="block" [userId]="person.id" />
+              <button type="button" matButton="outlined" class="danger w-full" [disabled]="busy()" (click)="setActive(person, false)">
                 {{ confirming() ? 'Confirmar baja de ' + person.fullName : 'Dar de baja' }}
               </button>
             } @else {
-              <button type="button" class="btn-secondary w-full" [disabled]="busy()" (click)="setActive(person, true)">
+              <button type="button" matButton="outlined" class="w-full" [disabled]="busy()" (click)="setActive(person, true)">
                 Reactivar
               </button>
             }

@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import type { Charge, HouseBalance } from '@vm/shared';
 import { errorMessage } from '../../core/error-message';
@@ -7,7 +10,7 @@ import { FinanceService } from './finance.service';
 
 @Component({
   selector: 'app-collections',
-  imports: [Page],
+  imports: [Page, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page title="Cobros">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
@@ -17,13 +20,14 @@ import { FinanceService } from './finance.service';
         <section class="card space-y-3">
           <h2 class="text-lg font-bold">{{ current.label }}</h2>
           @if (open().length) {
-            <label class="label">Periodos a cobrar
-              <select class="field" (change)="count.set(+$any($event.target).value)">
+            <mat-form-field>
+              <mat-label>Periodos a cobrar</mat-label>
+              <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
                 @for (charge of open().slice(0, 120); track charge.id; let i = $index) {
-                  <option [value]="i + 1" [selected]="count() === i + 1">{{ i + 1 }}</option>
+                  <mat-option [value]="i + 1">{{ i + 1 }}</mat-option>
                 }
-              </select>
-            </label>
+              </mat-select>
+            </mat-form-field>
             <ul class="divide-y divide-stone-200">
               @for (charge of chosen(); track charge.id) {
                 <li class="flex justify-between gap-2 py-2">
@@ -33,7 +37,7 @@ import { FinanceService } from './finance.service';
               }
             </ul>
             <p class="flex justify-between text-xl font-bold"><span>Total en efectivo</span><span>{{ money(total()) }}</span></p>
-            <button type="button" class="btn-primary w-full" [disabled]="busy()" (click)="pay()">Registrar cobro</button>
+            <button type="button" matButton="filled" class="w-full" [disabled]="busy()" (click)="pay()">Registrar cobro</button>
           } @else {
             <p>No tiene periodos por cobrar.</p>
           }
@@ -45,13 +49,14 @@ import { FinanceService } from './finance.service';
               }
             </div>
           }
-          <button type="button" class="btn-secondary w-full" [disabled]="busy()" (click)="house.set(null)">Volver</button>
+          <button type="button" matButton="outlined" class="w-full" [disabled]="busy()" (click)="house.set(null)">Volver</button>
         </section>
       } @else {
-        <label class="label">Buscar departamento
-          <input class="field" type="search" placeholder="Edificio o departamento"
+        <mat-form-field>
+          <mat-label>Buscar departamento</mat-label>
+          <input matInput type="search" placeholder="Edificio o departamento"
             [value]="search()" (input)="search.set($any($event.target).value)" />
-        </label>
+        </mat-form-field>
         @for (item of visible(); track item.id) {
           <button type="button" class="card flex w-full cursor-pointer items-center justify-between gap-3 text-left"
             (click)="select(item)">

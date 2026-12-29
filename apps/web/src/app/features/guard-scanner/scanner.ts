@@ -1,3 +1,5 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Direction, ValidationResponse } from '@vm/shared';
@@ -9,22 +11,23 @@ import { Result } from './result';
 
 @Component({
   selector: 'app-scanner',
-  imports: [Page, FormsModule, Camera, Result],
+  imports: [Page, FormsModule, Camera, Result, MatButtonModule, MatInputModule],
   template: `
     <app-page title="Caseta">
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       @if (scanning()) {
         <app-camera (scanned)="validate($event)" (failed)="cameraFailed()" />
-        <button type="button" class="btn-secondary w-full" (click)="scanning.set(false)">Detener cámara</button>
+        <button type="button" matButton="outlined" class="w-full" (click)="scanning.set(false)">Detener cámara</button>
       } @else {
-        <button type="button" class="btn-primary w-full text-lg" [disabled]="busy()" (click)="scan()">Escanear QR</button>
+        <button type="button" matButton="filled" class="w-full text-lg" [disabled]="busy()" (click)="scan()">Escanear QR</button>
       }
       <form class="card space-y-3" (ngSubmit)="validate(code)">
-        <label class="label">O teclea el código
-          <input class="field font-mono uppercase" name="code" placeholder="XXXX-XXXX-XXXX-XXXX"
+        <mat-form-field>
+          <mat-label>O teclea el código</mat-label>
+          <input matInput class="font-mono uppercase" name="code" placeholder="XXXX-XXXX-XXXX-XXXX"
             autocomplete="off" autocapitalize="characters" spellcheck="false" [(ngModel)]="code" />
-        </label>
-        <button class="btn-secondary w-full" [disabled]="busy() || !code.trim()">Validar código</button>
+        </mat-form-field>
+        <button matButton="outlined" class="w-full" [disabled]="busy() || !code.trim()">Validar código</button>
       </form>
 
       @if (response(); as current) {

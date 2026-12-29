@@ -1,3 +1,4 @@
+import { MatButtonModule } from '@angular/material/button';
 import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import type { Role } from '@vm/shared';
@@ -11,7 +12,7 @@ const SECTIONS: Record<Role, { path: string; label: string }[]> = {
 
 @Component({
   selector: 'app-page',
-  imports: [RouterLink, RouterLinkActive],
+  imports: [RouterLink, RouterLinkActive, MatButtonModule],
   template: `
     <header class="bg-brand-green text-white">
       <div class="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
@@ -21,7 +22,7 @@ const SECTIONS: Record<Role, { path: string; label: string }[]> = {
           <p class="truncate text-sm">{{ session.user()?.fullName }}</p>
           <a routerLink="/contrasena" class="flex min-h-12 w-fit items-center text-sm underline">Cambiar contraseña</a>
         </div>
-        <button type="button" class="btn border border-white" (click)="session.logout()">Salir</button>
+        <button type="button" matButton="outlined" class="on-dark" (click)="session.logout()">Salir</button>
       </div>
       <nav class="mx-auto flex max-w-xl px-4" aria-label="Secciones">
         @for (section of sections(); track section.path) {

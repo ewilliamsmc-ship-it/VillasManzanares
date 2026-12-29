@@ -1,3 +1,6 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
@@ -20,15 +23,16 @@ const today = () => localInput(new Date()).slice(0, 10);
 
 @Component({
   selector: 'app-cash',
-  imports: [Page, FormsModule],
+  imports: [Page, FormsModule, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page [title]="isAdmin ? 'Caja' : 'Finanzas'">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-      <label class="label">Mes
-        <input class="field" type="month" [max]="currentMonth" [value]="month()" (change)="pick($any($event.target).value)" />
-      </label>
+      <mat-form-field>
+        <mat-label>Mes</mat-label>
+        <input matInput type="month" [max]="currentMonth" [value]="month()" (change)="pick($any($event.target).value)" />
+      </mat-form-field>
 
       @if (report(); as data) {
         <section class="card space-y-1">
@@ -47,17 +51,19 @@ const today = () => localInput(new Date()).slice(0, 10);
         @if (isAdmin && !data.opening) {
           <form class="card space-y-3" (ngSubmit)="saveOpening()">
             <h2 class="text-lg font-bold text-brand-green">Saldo inicial de caja</h2>
-            <label class="label">Dinero que había (MXN)
-              <input class="field" type="number" inputmode="decimal" min="0" step="0.01" name="openingAmount" [(ngModel)]="openingAmount" />
-            </label>
-            <label class="label">Al empezar el día
-              <input class="field" type="date" name="openingDate" [max]="todayDate" [(ngModel)]="openingDate" />
-            </label>
+            <mat-form-field>
+              <mat-label>Dinero que había (MXN)</mat-label>
+              <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="openingAmount" [(ngModel)]="openingAmount" />
+            </mat-form-field>
+            <mat-form-field>
+              <mat-label>Al empezar el día</mat-label>
+              <input matInput type="date" name="openingDate" [max]="todayDate" [(ngModel)]="openingDate" />
+            </mat-form-field>
             <p class="text-sm">Se captura una sola vez y no se puede cambiar. Los movimientos anteriores a esa fecha no se suman.</p>
             @if (confirmingOpening()) {
               <p class="font-semibold">¿Guardar {{ money(openingAmount ?? 0) }} al {{ day(openingDate) }}?</p>
             }
-            <button class="btn-primary w-full" [disabled]="busy()">
+            <button matButton="filled" class="w-full" [disabled]="busy()">
               {{ confirmingOpening() ? 'Sí, guardar saldo' : 'Guardar saldo' }}
             </button>
           </form>
@@ -67,30 +73,36 @@ const today = () => localInput(new Date()).slice(0, 10);
           @if (adding()) {
             <form class="card space-y-3" (ngSubmit)="saveExpense()">
               <h2 class="text-lg font-bold text-brand-green">Nuevo egreso</h2>
-              <label class="label">En qué se gastó
-                <input class="field" name="concept" maxlength="120" autocomplete="off" [(ngModel)]="concept" />
-              </label>
-              <label class="label">Categoría
-                <select class="field" name="category" [(ngModel)]="category">
-                  @for (option of categories; track option) { <option [value]="option">{{ option }}</option> }
-                </select>
-              </label>
-              <label class="label">Monto (MXN)
-                <input class="field" type="number" inputmode="decimal" min="0" step="0.01" name="amount" [(ngModel)]="amount" />
-              </label>
-              <label class="label">Fecha
-                <input class="field" type="date" name="date" [min]="data.opening.date" [max]="todayDate" [(ngModel)]="date" />
-              </label>
-              <label class="label">Foto del comprobante
-                <input class="field py-2" type="file" accept="image/*" (change)="choose($event)" />
-              </label>
+              <mat-form-field>
+                <mat-label>En qué se gastó</mat-label>
+                <input matInput name="concept" maxlength="120" autocomplete="off" [(ngModel)]="concept" />
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Categoría</mat-label>
+                <mat-select name="category" [(ngModel)]="category">
+                  @for (option of categories; track option) { <mat-option [value]="option">{{ option }}</mat-option> }
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Monto (MXN)</mat-label>
+                <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="amount" [(ngModel)]="amount" />
+              </mat-form-field>
+              <mat-form-field>
+                <mat-label>Fecha</mat-label>
+                <input matInput type="date" name="date" [min]="data.opening.date" [max]="todayDate" [(ngModel)]="date" />
+              </mat-form-field>
+              <input #file type="file" accept="image/*" hidden aria-label="Foto del comprobante" (change)="choose($event)" />
+              <button type="button" matButton="outlined" class="w-full" (click)="file.click()">
+                {{ photoName() ? 'Cambiar foto' : 'Agregar foto del comprobante' }}
+              </button>
+              @if (photoName()) { <p class="text-sm">✓ {{ photoName() }}</p> }
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" class="btn-secondary" (click)="adding.set(false)">Cancelar</button>
-                <button class="btn-primary" [disabled]="busy()">Guardar egreso</button>
+                <button type="button" matButton="outlined" (click)="adding.set(false)">Cancelar</button>
+                <button matButton="filled" [disabled]="busy()">Guardar egreso</button>
               </div>
             </form>
           } @else {
-            <button type="button" class="btn-primary w-full" (click)="openExpense()">+ Registrar egreso</button>
+            <button type="button" matButton="filled" class="w-full" (click)="openExpense()">+ Registrar egreso</button>
           }
         }
 
@@ -116,7 +128,7 @@ const today = () => localInput(new Date()).slice(0, 10);
               <p class="text-sm font-semibold text-brand-red">⊘ Cancelado: {{ expense.cancelReason }}</p>
             }
             @if (isAdmin) {
-              <button type="button" class="btn-secondary w-full" (click)="showReceipt(expense)">
+              <button type="button" matButton="outlined" class="w-full" (click)="showReceipt(expense)">
                 {{ receipt()?.id === expense.id ? 'Ocultar comprobante' : 'Ver comprobante' }}
               </button>
               @if (receipt()?.id === expense.id) {
@@ -124,15 +136,16 @@ const today = () => localInput(new Date()).slice(0, 10);
               }
               @if (!expense.cancelReason) {
                 @if (cancelling() === expense.id) {
-                  <label class="label">Motivo de la cancelación
-                    <input class="field" maxlength="200" [value]="reason()" (input)="reason.set($any($event.target).value)" />
-                  </label>
+                  <mat-form-field>
+                    <mat-label>Motivo de la cancelación</mat-label>
+                    <input matInput maxlength="200" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+                  </mat-form-field>
                   <div class="grid grid-cols-2 gap-2">
-                    <button type="button" class="btn-secondary" (click)="cancelling.set('')">Conservar</button>
-                    <button type="button" class="btn-danger" [disabled]="busy()" (click)="cancel(expense)">Confirmar</button>
+                    <button type="button" matButton="outlined" (click)="cancelling.set('')">Conservar</button>
+                    <button type="button" matButton="outlined" class="danger" [disabled]="busy()" (click)="cancel(expense)">Confirmar</button>
                   </div>
                 } @else {
-                  <button type="button" class="btn-danger w-full" (click)="cancelling.set(expense.id); reason.set('')">
+                  <button type="button" matButton="outlined" class="danger w-full" (click)="cancelling.set(expense.id); reason.set('')">
                     Cancelar egreso
                   </button>
                 }
@@ -175,6 +188,7 @@ export class Cash implements OnInit, OnDestroy {
   protected amount: number | null = null;
   protected date = this.todayDate;
   private photo: File | null = null;
+  protected readonly photoName = signal('');
 
   ngOnInit(): void {
     void this.run(() => this.refresh());
@@ -214,6 +228,7 @@ export class Cash implements OnInit, OnDestroy {
     this.amount = null;
     this.date = this.todayDate;
     this.photo = null;
+    this.photoName.set('');
     this.notice.set('');
     this.error.set('');
     this.adding.set(true);
@@ -221,6 +236,7 @@ export class Cash implements OnInit, OnDestroy {
 
   protected choose(event: Event): void {
     this.photo = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.photoName.set(this.photo?.name ?? '');
   }
 
   protected async saveExpense(): Promise<void> {

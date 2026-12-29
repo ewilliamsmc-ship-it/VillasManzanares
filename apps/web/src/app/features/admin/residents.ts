@@ -42,12 +42,6 @@ const emptyForm = (): CreateResidentRequest => ({
     MatTableModule,
   ],
   providers: [{ provide: MatPaginatorIntl, useClass: PaginatorEs }],
-  styles: `
-    .danger {
-      --mat-button-outlined-label-text-color: var(--color-brand-red);
-      --mat-button-outlined-outline-color: var(--color-brand-red);
-    }
-  `,
   template: `
     <app-page title="Residentes">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }

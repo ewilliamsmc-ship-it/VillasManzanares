@@ -1,3 +1,4 @@
+import { MatButtonModule } from '@angular/material/button';
 import { Component, effect, inject, input, output, signal } from '@angular/core';
 import type { Pass } from '@vm/shared';
 import { toDataURL } from 'qrcode';
@@ -7,6 +8,7 @@ import { PassService } from './pass.service';
 
 @Component({
   selector: 'app-pass-qr',
+  imports: [MatButtonModule],
   template: `
     <section class="card space-y-3 text-center">
       <h2 class="text-lg font-bold">{{ pass().visitorName }}</h2>
@@ -14,13 +16,13 @@ import { PassService } from './pass.service';
       @if (image()) {
         <img [src]="image()" alt="Código QR del pase" class="mx-auto w-full max-w-72" />
         <p class="font-mono text-xl font-bold tracking-wide">{{ code() }}</p>
-        <button type="button" class="btn-primary w-full" (click)="share()">Compartir</button>
+        <button type="button" matButton="filled" class="w-full" (click)="share()">Compartir</button>
       } @else if (!error()) {
         <p>Generando código…</p>
       }
       @if (notice()) { <p role="status">{{ notice() }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-      <button type="button" class="btn-secondary w-full" (click)="closed.emit()">Volver a mis pases</button>
+      <button type="button" matButton="outlined" class="w-full" (click)="closed.emit()">Volver a mis pases</button>
     </section>
   `,
 })

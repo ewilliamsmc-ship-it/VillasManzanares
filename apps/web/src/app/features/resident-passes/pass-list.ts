@@ -1,3 +1,4 @@
+import { MatButtonModule } from '@angular/material/button';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import type { Pass, PassStatus } from '@vm/shared';
 import { errorMessage } from '../../core/error-message';
@@ -17,7 +18,7 @@ const STATUS: Record<PassStatus, { text: string; style: string }> = {
 
 @Component({
   selector: 'app-pass-list',
-  imports: [Page, PassForm, PassQr],
+  imports: [Page, PassForm, PassQr, MatButtonModule],
   template: `
     <app-page title="Mis pases">
       @if (selected(); as pass) {
@@ -26,7 +27,7 @@ const STATUS: Record<PassStatus, { text: string; style: string }> = {
         <app-pass-form [houses]="houses()" (created)="onCreated($event)" (cancelled)="creating.set(false)" />
       } @else {
         @if (houses().length) {
-          <button type="button" class="btn-primary w-full" (click)="creating.set(true)">+ Nuevo pase</button>
+          <button type="button" matButton="filled" class="w-full" (click)="creating.set(true)">+ Nuevo pase</button>
         } @else {
           <p class="card">Tu cuenta aún no tiene una casa asignada. Avisa a la mesa directiva.</p>
         }
@@ -45,13 +46,13 @@ const STATUS: Record<PassStatus, { text: string; style: string }> = {
               @if (revoking() === pass.id) {
                 <p class="font-semibold">¿Revocar este pase? El visitante ya no podrá entrar con él.</p>
                 <div class="grid grid-cols-2 gap-2">
-                  <button type="button" class="btn-secondary" (click)="revoking.set('')">Conservar</button>
-                  <button type="button" class="btn-danger" (click)="revoke(pass)">Sí, revocar</button>
+                  <button type="button" matButton="outlined" (click)="revoking.set('')">Conservar</button>
+                  <button type="button" matButton="outlined" class="danger" (click)="revoke(pass)">Sí, revocar</button>
                 </div>
               } @else {
                 <div class="grid grid-cols-2 gap-2">
-                  <button type="button" class="btn-primary" (click)="selected.set(pass)">Ver QR</button>
-                  <button type="button" class="btn-danger" (click)="revoking.set(pass.id)">Revocar</button>
+                  <button type="button" matButton="filled" (click)="selected.set(pass)">Ver QR</button>
+                  <button type="button" matButton="outlined" class="danger" (click)="revoking.set(pass.id)">Revocar</button>
                 </div>
               }
             }

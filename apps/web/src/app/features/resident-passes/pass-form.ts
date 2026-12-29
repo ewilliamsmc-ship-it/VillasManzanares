@@ -1,3 +1,7 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { Component, inject, input, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { createPassSchema, type House, type Pass, type PassKind } from '@vm/shared';
@@ -7,61 +11,77 @@ import { PassService } from './pass.service';
 
 @Component({
   selector: 'app-pass-form',
-  imports: [FormsModule],
+  imports: [FormsModule, MatButtonModule, MatButtonToggleModule, MatInputModule, MatSelectModule],
   template: `
     <form class="card space-y-4" (ngSubmit)="submit()">
       <h2 class="text-lg font-bold text-brand-green">Nuevo pase</h2>
 
-      <div class="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de pase">
-        <button type="button" [class]="kind() === 'temporary' ? 'btn-primary' : 'btn-secondary'"
-          [attr.aria-pressed]="kind() === 'temporary'" (click)="kind.set('temporary')">Una visita</button>
-        <button type="button" [class]="kind() === 'recurring' ? 'btn-primary' : 'btn-secondary'"
-          [attr.aria-pressed]="kind() === 'recurring'" (click)="kind.set('recurring')">Recurrente</button>
-      </div>
+      <mat-button-toggle-group class="w-full" aria-label="Tipo de pase" hideSingleSelectionIndicator
+        [value]="kind()" (change)="kind.set($event.value)">
+        <mat-button-toggle class="flex-1" value="temporary">Una visita</mat-button-toggle>
+        <mat-button-toggle class="flex-1" value="recurring">Recurrente</mat-button-toggle>
+      </mat-button-toggle-group>
 
       @if (houses().length > 1) {
-        <label class="label">Casa
-          <select class="field" name="house" [(ngModel)]="houseId">
-            @for (house of houses(); track house.id) { <option [value]="house.id">{{ house.label }}</option> }
-          </select>
-        </label>
+        <mat-form-field>
+          <mat-label>Casa</mat-label>
+          <mat-select name="house" [(ngModel)]="houseId">
+            @for (house of houses(); track house.id) { <mat-option [value]="house.id">{{ house.label }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
       }
-      <label class="label">Nombre del visitante
-        <input class="field" name="visitorName" maxlength="80" [(ngModel)]="visitorName" />
-      </label>
-      <label class="label">Placas (opcional)
-        <input class="field uppercase" name="visitorPlate" maxlength="15" [(ngModel)]="visitorPlate" />
-      </label>
+      <mat-form-field>
+        <mat-label>Nombre del visitante</mat-label>
+        <input matInput name="visitorName" maxlength="80" [(ngModel)]="visitorName" />
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label>Placas (opcional)</mat-label>
+        <input matInput class="uppercase" name="visitorPlate" maxlength="15" [(ngModel)]="visitorPlate" />
+      </mat-form-field>
 
       @if (kind() === 'temporary') {
-        <label class="label">Válido desde
-          <input class="field" type="datetime-local" name="validFrom" [(ngModel)]="validFrom" />
-        </label>
-        <label class="label">Vence
-          <input class="field" type="datetime-local" name="validUntil" [(ngModel)]="validUntil" />
-        </label>
+        <mat-form-field>
+          <mat-label>Válido desde</mat-label>
+          <input matInput type="datetime-local" name="validFrom" [(ngModel)]="validFrom" />
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Vence</mat-label>
+          <input matInput type="datetime-local" name="validUntil" [(ngModel)]="validUntil" />
+        </mat-form-field>
       } @else {
         <fieldset>
-          <legend class="label">Días</legend>
+          <legend class="text-sm font-semibold">Días</legend>
           <div class="mt-1 grid grid-cols-4 gap-2">
             @for (name of dayNames; track name; let i = $index) {
-              <button type="button" [class]="weekdays().includes(i + 1) ? 'btn-primary' : 'btn-secondary'"
+              <button type="button" [matButton]="weekdays().includes(i + 1) ? 'filled' : 'outlined'"
                 [attr.aria-pressed]="weekdays().includes(i + 1)" (click)="toggle(i + 1)">{{ name }}</button>
             }
           </div>
         </fieldset>
         <div class="grid grid-cols-2 gap-2">
-          <label class="label">De <input class="field" type="time" name="dailyStart" [(ngModel)]="dailyStart" /></label>
-          <label class="label">A <input class="field" type="time" name="dailyEnd" [(ngModel)]="dailyEnd" /></label>
-          <label class="label">Desde el día <input class="field" type="date" name="fromDate" [(ngModel)]="fromDate" /></label>
-          <label class="label">Hasta el día <input class="field" type="date" name="untilDate" [(ngModel)]="untilDate" /></label>
+          <mat-form-field>
+            <mat-label>De</mat-label>
+            <input matInput type="time" name="dailyStart" [(ngModel)]="dailyStart" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>A</mat-label>
+            <input matInput type="time" name="dailyEnd" [(ngModel)]="dailyEnd" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Desde el día</mat-label>
+            <input matInput type="date" name="fromDate" [(ngModel)]="fromDate" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Hasta el día</mat-label>
+            <input matInput type="date" name="untilDate" [(ngModel)]="untilDate" />
+          </mat-form-field>
         </div>
       }
 
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" class="btn-secondary" (click)="cancelled.emit()">Cancelar</button>
-        <button class="btn-primary" [disabled]="busy()">Generar QR</button>
+        <button type="button" matButton="outlined" (click)="cancelled.emit()">Cancelar</button>
+        <button matButton="filled" [disabled]="busy()">Generar QR</button>
       </div>
     </form>
   `,

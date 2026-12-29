@@ -1,3 +1,5 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,25 +12,29 @@ import { Page } from '../../shared/page';
 
 @Component({
   selector: 'app-change-password',
-  imports: [Page, FormsModule, RouterLink],
+  imports: [Page, FormsModule, RouterLink, MatButtonModule, MatInputModule],
   template: `
     <app-page title="Contraseña">
       @if (done()) {
         <p class="card font-semibold text-brand-green" role="status">Tu contraseña cambió. Las demás sesiones se cerraron.</p>
-        <a class="btn-primary w-full" routerLink="/">Volver al inicio</a>
+        <a matButton="filled" class="w-full" routerLink="/">Volver al inicio</a>
       } @else {
         <form class="card space-y-3" (ngSubmit)="save()">
-          <label class="label">Contraseña actual
-            <input class="field" type="password" name="current" autocomplete="current-password" [(ngModel)]="current" />
-          </label>
-          <label class="label">Contraseña nueva (8 caracteres o más)
-            <input class="field" type="password" name="next" autocomplete="new-password" [(ngModel)]="next" />
-          </label>
-          <label class="label">Repite la nueva
-            <input class="field" type="password" name="repeat" autocomplete="new-password" [(ngModel)]="repeat" />
-          </label>
+          <mat-form-field>
+            <mat-label>Contraseña actual</mat-label>
+            <input matInput type="password" name="current" autocomplete="current-password" [(ngModel)]="current" />
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Contraseña nueva</mat-label>
+            <input matInput type="password" name="next" autocomplete="new-password" [(ngModel)]="next" />
+            <mat-hint>8 caracteres o más</mat-hint>
+          </mat-form-field>
+          <mat-form-field>
+            <mat-label>Repite la nueva</mat-label>
+            <input matInput type="password" name="repeat" autocomplete="new-password" [(ngModel)]="repeat" />
+          </mat-form-field>
           @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-          <button class="btn-primary w-full" [disabled]="busy()">Cambiar contraseña</button>
+          <button matButton="filled" class="w-full" [disabled]="busy()">Cambiar contraseña</button>
         </form>
       }
     </app-page>

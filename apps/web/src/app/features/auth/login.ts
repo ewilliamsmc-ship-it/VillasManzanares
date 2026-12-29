@@ -1,3 +1,5 @@
+import { MatButtonModule } from '@angular/material/button';
+import { MatInputModule } from '@angular/material/input';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -6,30 +8,30 @@ import { SessionService } from '../../core/session.service';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule],
+  imports: [FormsModule, MatButtonModule, MatInputModule],
   template: `
     <main class="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-4">
       <img src="logo.png" alt="Villas Manzanares" class="mx-auto w-44 rounded-xl" />
       @if (session.restoreError()) {
         <div class="error space-y-2" role="alert">
           <p>{{ session.restoreError() }} Tu sesión sigue guardada.</p>
-          <button type="button" class="btn-secondary w-full" (click)="retry()">Reintentar</button>
+          <button type="button" matButton="outlined" class="w-full" (click)="retry()">Reintentar</button>
         </div>
       }
       <form class="card space-y-4" (ngSubmit)="submit()">
         <h1 class="text-xl font-bold text-brand-green">Iniciar sesión</h1>
-        <label class="label">
-          Correo o teléfono
-          <input class="field" name="identifier" autocomplete="username" required [(ngModel)]="identifier" />
-        </label>
-        <label class="label">
-          Contraseña
-          <input class="field" name="password" type="password" autocomplete="current-password" required [(ngModel)]="password" />
-        </label>
+        <mat-form-field>
+          <mat-label>Correo o teléfono</mat-label>
+          <input matInput name="identifier" autocomplete="username" required [(ngModel)]="identifier" />
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Contraseña</mat-label>
+          <input matInput name="password" type="password" autocomplete="current-password" required [(ngModel)]="password" />
+        </mat-form-field>
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
         }
-        <button class="btn-primary w-full" [disabled]="busy() || !identifier || !password">Entrar</button>
+        <button matButton="filled" class="w-full" [disabled]="busy() || !identifier || !password">Entrar</button>
       </form>
       <p class="text-center text-sm">Unidos cuidamos nuestro hogar</p>
     </main>

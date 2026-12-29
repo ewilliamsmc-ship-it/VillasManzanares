@@ -1,3 +1,4 @@
+import { MatButtonModule } from '@angular/material/button';
 import { Component, computed, input, output } from '@angular/core';
 import type { AccessResult, Direction, ValidationResponse } from '@vm/shared';
 import { describeSchedule } from '../../core/format';
@@ -13,6 +14,7 @@ const RESULTS: Record<AccessResult, { icon: string; title: string }> = {
 
 @Component({
   selector: 'app-result',
+  imports: [MatButtonModule],
   template: `
     <section class="fixed inset-0 z-10 overflow-y-auto p-4"
       [class]="granted() ? 'bg-brand-green text-white' : 'bg-brand-red text-white'">
@@ -32,15 +34,15 @@ const RESULTS: Record<AccessResult, { icon: string; title: string }> = {
         @if (message()) { <p class="card font-semibold text-ink" role="status">{{ message() }}</p> }
         @if (response().pass && !message()) {
           @if (granted()) {
-            <button type="button" class="btn w-full bg-white text-brand-green" [disabled]="busy()"
+            <button type="button" matButton="filled" class="on-color w-full" [disabled]="busy()"
               (click)="register.emit('entry')">Registrar entrada</button>
           }
           @if (response().hasOpenEntry) {
-            <button type="button" class="btn w-full bg-white text-ink" [disabled]="busy()"
+            <button type="button" matButton="filled" class="on-color neutral w-full" [disabled]="busy()"
               (click)="register.emit('exit')">Registrar salida</button>
           }
         }
-        <button type="button" class="btn w-full border-2 border-white" (click)="closed.emit()">Siguiente visita</button>
+        <button type="button" matButton="outlined" class="on-dark w-full" (click)="closed.emit()">Siguiente visita</button>
       </div>
     </section>
   `,
