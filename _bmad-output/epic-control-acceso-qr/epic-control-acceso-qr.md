@@ -5,7 +5,7 @@ okrs: []
 invariants: [INV-1, INV-2, INV-3, INV-4]
 sources: [requerimientos.md, _bmad-output/arquitectura/solution-design-control-acceso.md]
 companions: [_bmad-output/arquitectura/solution-design-control-acceso.md, DESIGN.md]
-refined: false
+refined: true
 risk: high
 ---
 
@@ -55,6 +55,6 @@ Un guardia sabe en el momento si una visita está autorizada, y cada casa contro
 
 ## Notes
 - Decision: 2026-12-29, flujo con BMad, PGlite en local y contraseña para iniciar sesión (usuario).
-- Assumption: pase temporal con entradas ilimitadas dentro de su vigencia.
-- Assumption: no se bloquean pases a casas morosas.
-- Assumption: los horarios recurrentes no cruzan la medianoche.
+- Decision: 2026-12-29 (aprobado por el usuario), pase temporal con entradas ilimitadas dentro de su vigencia.
+- Decision: 2026-12-29 (aprobado por el usuario), no se bloquean pases a casas morosas.
+- Decision: 2026-12-29 (aprobado por el usuario), los horarios recurrentes no cruzan la medianoche.

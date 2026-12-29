@@ -7,7 +7,7 @@ covers: [E01-REQ-01, E01-REQ-02]
 invariants: [INV-2]
 context: [DESIGN.md, _bmad-output/arquitectura/solution-design-control-acceso.md]
 after: []
-refined: false
+refined: true
 hitl: false
 risk: high
 ---
