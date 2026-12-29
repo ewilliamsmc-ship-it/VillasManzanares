@@ -25,7 +25,7 @@ export async function loadSessionUser(query: Query): Promise<SessionUser | null>
   return { ...user, houses };
 }
 
-export async function passwordVersion(query: Query): Promise<number> {
+async function passwordVersion(query: Query): Promise<number> {
   const [row] = await query<{ password_version: number }>('SELECT password_version FROM users WHERE id = app_user_id()');
   return row.password_version;
 }

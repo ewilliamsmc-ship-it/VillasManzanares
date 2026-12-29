@@ -30,7 +30,7 @@ Contraseña de todos: `Manzanares2026!`
 Son solo para desarrollo y se eliminan al liberar el sistema.
 
 ## Cuentas
-- **Primer administrador:** en una base sin los usuarios de prueba, `npm run admin:create -w api` pide nombre, teléfono, correo y contraseña. La contraseña se ve al teclearla. Con PGlite, detén antes la API.
+- **Primer administrador:** en una base sin los usuarios de prueba, `npm run admin:create` pide nombre, correo, teléfono y contraseña. Si falta `apps/api/.env`, lo crea con secretos nuevos. La contraseña se ve al teclearla. Con PGlite, detén antes la API.
 - **Guardias y mesa directiva:** el administrador los agrega, da de baja y reactiva en «Equipo». No puede darse de baja a sí mismo.
 - **Contraseñas:** cada persona cambia la suya en «Cambiar contraseña». Si la olvidó, el administrador le asigna una nueva. En ambos casos se cierran sus otras sesiones.
 
@@ -58,7 +58,7 @@ npm run build
 
 ## Antes de producción
 - Usar un PostgreSQL de servidor (`DATABASE_URL`) y repetir ahí las pruebas.
-- Partir de una base vacía: no ejecutar `npm run setup` (así no existen los usuarios de prueba), generar secretos nuevos y crear el primer administrador.
+- Partir de una base vacía: `npm install` y `npm run admin:create`, sin ejecutar `npm run setup`. Así no existen los usuarios de prueba y los secretos son nuevos. No reutilizar un `apps/api/.env` de desarrollo.
 - Servir `apps/web/dist/web/browser` con HTTPS y dirigir `/api` a la API.
 - Si hay un proxy delante de la API, configurar `trust proxy` para que el límite de intentos use la IP real.
 - Definir cuánto tiempo se conservan los datos de visitantes.

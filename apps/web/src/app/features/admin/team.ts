@@ -41,7 +41,7 @@ const emptyForm = (): CreateStaffRequest => ({ fullName: '', role: 'guard', phon
             <input class="field" type="text" name="password" autocomplete="off" [(ngModel)]="form.password" />
           </label>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" class="btn-secondary" (click)="adding.set(false)">Cancelar</button>
+            <button type="button" class="btn-secondary" (click)="cancel()">Cancelar</button>
             <button class="btn-primary" [disabled]="busy()">Guardar</button>
           </div>
         </form>
@@ -100,6 +100,11 @@ export class Team implements OnInit {
     this.error.set('');
     this.adding.set(true);
     window.scrollTo({ top: 0 });
+  }
+
+  protected cancel(): void {
+    this.adding.set(false);
+    this.error.set('');
   }
 
   protected manage(id: string): void {

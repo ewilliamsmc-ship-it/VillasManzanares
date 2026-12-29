@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import { z } from 'zod';
 import { createResidentSchema, TIME_ZONE, updateResidentSchema, type Resident } from '@vm/shared';
 import type { Database, Query } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
+import { idParam, unique } from '../../request.js';
 import { requireRole, sessionUser } from '../auth/session.js';
 import { hashPassword } from '../auth/password.js';
 
@@ -32,23 +32,6 @@ async function findOrCreateHouse(query: Query, building: string, apartment: stri
 }
 
 const notFound = () => new HttpError(404, 'Residente no encontrado');
-const residentId = (value: unknown) => {
-  const parsed = z.uuid().safeParse(value);
-  if (!parsed.success) throw notFound();
-  return parsed.data;
-};
-
-/** Traduce la violación de unicidad de correo o teléfono. */
-async function unique<T>(work: Promise<T>): Promise<T> {
-  try {
-    return await work;
-  } catch (error) {
-    if ((error as { code?: string }).code === '23505') {
-      throw new HttpError(409, 'Ese correo o teléfono ya está registrado');
-    }
-    throw error;
-  }
-}
 
 async function findResident(query: Query, id: string): Promise<Resident> {
   const [row] = await query<Resident>(`${RESIDENT_SELECT} AND u.id = $1`, [id]);
@@ -104,7 +87,7 @@ export function residentRoutes(db: Database, jwtSecret: string, now: () => Date)
   });
 
   router.put('/:id', async (req, res) => {
-    const id = residentId(req.params['id']);
+    const id = idParam(req.params['id'], notFound);
     const body = updateResidentSchema.parse(req.body);
     const resident = await unique(
       db.asUser(sessionUser(req).id, async (q) => {
@@ -132,7 +115,7 @@ export function residentRoutes(db: Database, jwtSecret: string, now: () => Date)
 
   for (const [path, active] of [['deactivate', false], ['reactivate', true]] as const) {
     router.post(`/:id/${path}`, async (req, res) => {
-      const id = residentId(req.params['id']);
+      const id = idParam(req.params['id'], notFound);
       const resident = await db.asUser(sessionUser(req).id, async (q) => {
         await findResident(q, id);
         await q('UPDATE users SET is_active = $2 WHERE id = $1', [id, active]);

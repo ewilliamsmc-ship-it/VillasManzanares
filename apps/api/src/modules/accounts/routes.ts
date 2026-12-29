@@ -1,18 +1,13 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import { resetPasswordSchema, type Staff } from '@vm/shared';
 import type { Database } from '../../db/database.js';
 import { HttpError } from '../../errors.js';
+import { idParam } from '../../request.js';
 import { hashPassword } from '../auth/password.js';
 import { requireRole, sessionUser } from '../auth/session.js';
 import { prepareStaff, STAFF_SELECT } from './service.js';
 
 const notFound = () => new HttpError(404, 'Cuenta no encontrada');
-const accountId = (value: unknown) => {
-  const parsed = z.uuid().safeParse(value);
-  if (!parsed.success) throw notFound();
-  return parsed.data;
-};
 
 export function accountRoutes(db: Database, jwtSecret: string): Router {
   const router = Router();
@@ -30,7 +25,7 @@ export function accountRoutes(db: Database, jwtSecret: string): Router {
 
   for (const [path, active] of [['deactivate', false], ['reactivate', true]] as const) {
     router.post(`/staff/:id/${path}`, async (req, res) => {
-      const id = accountId(req.params['id']);
+      const id = idParam(req.params['id'], notFound);
       // Así siempre queda al menos quien hace el cambio.
       if (id === sessionUser(req).id) throw new HttpError(409, 'No puedes dar de baja tu propia cuenta');
       const staff = await db.asUser(sessionUser(req).id, async (q) => {
@@ -44,7 +39,7 @@ export function accountRoutes(db: Database, jwtSecret: string): Router {
   }
 
   router.post('/:id/password', async (req, res) => {
-    const id = accountId(req.params['id']);
+    const id = idParam(req.params['id'], notFound);
     if (id === sessionUser(req).id) throw new HttpError(409, 'Para la tuya usa «Cambiar contraseña»');
     const hash = await hashPassword(resetPasswordSchema.parse(req.body).password);
     await db.asUser(sessionUser(req).id, async (q) => {

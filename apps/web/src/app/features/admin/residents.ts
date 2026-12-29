@@ -65,7 +65,10 @@ const emptyForm = (): CreateResidentRequest => ({
           </div>
           @if (editing(); as resident) {
             @if (resident.isActive) {
-              <app-reset-password [userId]="resident.id" />
+              <!-- Uno por residente: lo escrito para alguien no pasa a otra persona. -->
+              @for (id of [resident.id]; track id) {
+                <app-reset-password [userId]="id" />
+              }
             }
             <div class="space-y-2 border-t border-stone-200 pt-4">
               @if (!resident.isActive) {

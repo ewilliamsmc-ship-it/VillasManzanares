@@ -19,7 +19,7 @@ const SECTIONS: Record<Role, { path: string; label: string }[]> = {
         <div class="min-w-0 flex-1">
           <h1 class="text-lg font-bold">{{ title() }}</h1>
           <p class="truncate text-sm">{{ session.user()?.fullName }}</p>
-          <a routerLink="/contrasena" class="inline-block py-1 text-sm underline">Cambiar contraseña</a>
+          <a routerLink="/contrasena" class="flex min-h-12 w-fit items-center text-sm underline">Cambiar contraseña</a>
         </div>
         <button type="button" class="btn border border-white" (click)="session.logout()">Salir</button>
       </div>

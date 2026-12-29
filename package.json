@@ -10,6 +10,7 @@
   "scripts": {
     "setup": "node scripts/setup-env.js && npm run build:shared && npm run db:seed -w api",
     "build:shared": "npm run build -w @vm/shared",
+    "admin:create": "node scripts/setup-env.js && npm run build:shared && npm run admin:create -w api",
     "dev:api": "npm run build:shared && npm run dev -w api",
     "dev:web": "npm run build:shared && npm run start -w web",
     "test": "npm run build:shared && npm test -w api && npm test -w web -- --watch=false",
