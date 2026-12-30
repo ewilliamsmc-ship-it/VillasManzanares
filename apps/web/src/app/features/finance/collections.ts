@@ -14,10 +14,11 @@ import { FinanceService } from './finance.service';
 import { toJpeg, UNREADABLE_PHOTO } from './photo';
 import { newRequestId } from './request-id';
 import { PhotoField } from './photo-field';
+import { OptionalPicker } from './optional-picker';
 
 @Component({
   selector: 'app-collections',
-  imports: [Page, PhotoField, RouterLink, MatButtonToggleModule, MatButtonModule, MatInputModule, MatSelectModule],
+  imports: [Page, PhotoField, OptionalPicker, RouterLink, MatButtonToggleModule, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page [title]="admin() ? 'Registrar pago' : 'Cobros'">
       @if (admin()) { <a matButton="outlined" routerLink="/cuotas" class="w-full">Volver a Cuotas</a> }
@@ -27,16 +28,20 @@ import { PhotoField } from './photo-field';
       @if (house(); as current) {
         <section class="card space-y-3">
           <h2 class="text-lg font-bold">{{ current.label }}</h2>
-          @if (periods().length) {
-            @if (!open().length) { <p>No debe nada. Puede pagar por adelantado.</p> }
-            <mat-form-field>
-              <mat-label>Periodos a cobrar</mat-label>
-              <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
-                @for (period of periods(); track period.periodStart + period.id; let i = $index) {
-                  <mat-option [value]="i + 1">{{ i + 1 }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+          @if (periods().length || extras().length) {
+            @if (!open().length && periods().length) { <p>No debe nada. Puede pagar por adelantado.</p> }
+            @if (periods().length) {
+              <mat-form-field>
+                <mat-label>Periodos a cobrar</mat-label>
+                <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
+                  @if (extras().length) { <mat-option [value]="0">0</mat-option> }
+                  @for (period of periods(); track period.periodStart + period.id; let i = $index) {
+                    <mat-option [value]="i + 1">{{ i + 1 }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+            @if (extras().length) { <app-optional-picker [charges]="extras()" [(selected)]="selected" /> }
             <ul class="divide-y divide-stone-200">
               @for (charge of chosen(); track charge.periodStart + charge.id) {
                 <li class="flex justify-between gap-2 py-2">
@@ -52,7 +57,7 @@ import { PhotoField } from './photo-field';
               <mat-button-toggle class="flex-1" [value]="true">Transferencia</mat-button-toggle>
             </mat-button-toggle-group>
             @if (transfer()) { <app-photo-field (picked)="photo = $event; error.set('')" /> }
-            <button type="button" matButton="filled" class="w-full" [disabled]="busy()" (click)="pay()">
+            <button type="button" matButton="filled" class="w-full" [disabled]="busy() || !chosen().length" (click)="pay()">
               {{ admin() ? 'Registrar pago' : transfer() ? 'Enviar comprobante' : 'Registrar cobro' }}
             </button>
           } @else {
@@ -105,6 +110,8 @@ export class Collections implements OnInit {
   protected readonly houses = signal<HouseBalance[]>([]);
   protected readonly house = signal<HouseBalance | null>(null);
   protected readonly open = signal<Charge[]>([]);
+  protected readonly extras = signal<Charge[]>([]);
+  protected readonly selected = signal<string[]>([]);
   protected readonly inReview = signal<Charge[]>([]);
   private readonly upcoming = signal<UpcomingPeriod[]>([]);
   protected readonly count = signal(1);
@@ -126,9 +133,12 @@ export class Collections implements OnInit {
     const open = this.open();
     // Para adelantar hay que cubrir antes todo lo que se debe, y un cobro admite hasta 120 cargos.
     const ahead = open.length <= 120 ? this.upcoming() : [];
-    return [...open.slice(0, 120), ...ahead.map((p) => ({ ...p, id: '', previous: false }))];
+    return [...open.slice(0, 120), ...ahead.map((p) => ({ ...p, id: '', previous: false, concept: null }))];
   });
-  protected readonly chosen = computed(() => this.periods().slice(0, this.count()));
+  protected readonly chosen = computed(() => [
+    ...this.periods().slice(0, this.count()),
+    ...this.extras().filter((c) => this.selected().includes(c.id)),
+  ]);
   protected readonly total = computed(
     () => this.chosen().reduce((cents, c) => cents + Math.round(c.amount * 100), 0) / 100,
   );
@@ -201,9 +211,13 @@ export class Collections implements OnInit {
   private async load(houseId: string): Promise<void> {
     const [charges, upcoming] = await Promise.all([this.finance.openCharges(houseId), this.finance.upcoming(houseId)]);
     this.upcoming.set(upcoming);
-    this.open.set(charges.filter((c) => c.status === 'pending'));
+    const pending = charges.filter((c) => c.status === 'pending');
+    this.open.set(pending.filter((c) => !c.concept));
+    this.extras.set(pending.filter((c) => c.concept));
+    this.selected.set([]);
     this.inReview.set(charges.filter((c) => c.status === 'in_review'));
-    this.count.set(1);
+    // Sin adeudos, no se preselecciona un adelanto si hay algo opcional que cobrar.
+    this.count.set(!this.open().length && this.extras().length ? 0 : 1);
   }
 
   private async refresh(): Promise<void> {

@@ -31,5 +31,7 @@ export const formatDay = (date: string) => day.format(new Date(`${date}T00:00:00
 
 export const describePeriod = (start: string, end: string) => `${formatDay(start)} al ${formatDay(end)}`;
 
-export const describeCharge = (charge: Pick<Charge, 'previous' | 'periodStart' | 'periodEnd'>) =>
-  charge.previous ? `Adeudo anterior (al ${formatDay(charge.periodStart)})` : describePeriod(charge.periodStart, charge.periodEnd);
+export const describeCharge = (charge: Pick<Charge, 'previous' | 'concept' | 'periodStart' | 'periodEnd'>) => {
+  if (charge.concept) return `${charge.concept} (opcional, fecha límite ${formatDay(charge.periodEnd)})`;
+  return charge.previous ? `Adeudo anterior (al ${formatDay(charge.periodStart)})` : describePeriod(charge.periodStart, charge.periodEnd);
+};

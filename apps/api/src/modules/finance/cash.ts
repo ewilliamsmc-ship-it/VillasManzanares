@@ -6,6 +6,7 @@ import {
   monthSchema,
   openingSchema,
   TIME_ZONE,
+  type CashBalance,
   type CashReport,
   type Expense,
 } from '@vm/shared';
@@ -25,18 +26,37 @@ interface Options {
 const localDay = (instant: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: TIME_ZONE }).format(instant);
 const notFound = () => new HttpError(404, 'Egreso no encontrado');
 
-async function readOpening(query: Query) {
-  const [row] = await query<{ amount: number; date: string }>(
-    'SELECT amount::float8 AS amount, opening_date::text AS date FROM cash_opening',
+const cents = (amount: number) => Math.round(amount * 100);
+
+/** La captura vigente de cada mes es la última que se hizo de él. */
+const readBalances = (query: Query) =>
+  query<CashBalance>(
+    `SELECT DISTINCT ON (date_trunc('month', opening_date)) amount::float8 AS amount, opening_date::text AS date
+     FROM cash_balances ORDER BY date_trunc('month', opening_date), id DESC`,
   );
-  return row ?? null;
+
+/** Lo que entró menos lo que salió desde `from` y antes de `until`. */
+async function movement(query: Query, from: string, until: string) {
+  const [row] = await query<{ total: number }>(
+    `SELECT coalesce(sum(CASE kind WHEN 'income' THEN amount ELSE -amount END), 0)::float8 AS total
+     FROM ledger_entries WHERE cancelled_at IS NULL AND entry_date >= $1::date AND entry_date < $2::date`,
+    [from, until],
+  );
+  return row.total;
 }
 
 async function report(query: Query, month: string): Promise<CashReport> {
   const start = `${month}-01`;
-  const opening = await readOpening(query);
-  // Lo anterior al saldo inicial ya está contado en él.
-  const since = opening?.date ?? '0001-01-01';
+  const balances = await readBalances(query);
+  const opening = balances[0] ?? null;
+  const known = balances.filter((b) => b.date.slice(0, 7) <= month);
+  const base = known.at(-1);
+  const counted = base && base.date.slice(0, 7) === month ? base : null;
+  const carried = async (from: CashBalance) => (cents(from.amount) + cents(await movement(query, from.date, start))) / 100;
+  const previous = counted ? known.at(-2) : undefined;
+  // Lo anterior al dinero contado ya está incluido en él.
+  // Antes del primer saldo los movimientos se siguen viendo, sin saldo.
+  const since = counted?.date ?? (base ? opening!.date : '0001-01-01');
   const inMonth = `entry_date >= $1::date AND entry_date < ($1::date + interval '1 month') AND entry_date >= $2::date`;
 
   const income = await query<{ category: string; count: number; total: number }>(
@@ -50,26 +70,22 @@ async function report(query: Query, month: string): Promise<CashReport> {
      FROM ledger_entries WHERE kind = 'expense' AND ${inMonth} ORDER BY entry_date DESC, created_at DESC`,
     [start, since],
   );
-  const [totals] = await query<{ income: number; expense: number; before: number }>(
+  const [totals] = await query<{ income: number; expense: number }>(
     `SELECT
-       coalesce(sum(amount) FILTER (WHERE kind = 'income' AND ${inMonth}), 0)::float8 AS income,
-       coalesce(sum(amount) FILTER (WHERE kind = 'expense' AND ${inMonth}), 0)::float8 AS expense,
-       coalesce(sum(CASE kind WHEN 'income' THEN amount ELSE -amount END)
-         FILTER (WHERE entry_date < $1::date AND entry_date >= $2::date), 0)::float8 AS before
-     FROM ledger_entries WHERE cancelled_at IS NULL`,
+       coalesce(sum(amount) FILTER (WHERE kind = 'income'), 0)::float8 AS income,
+       coalesce(sum(amount) FILTER (WHERE kind = 'expense'), 0)::float8 AS expense
+     FROM ledger_entries WHERE cancelled_at IS NULL AND ${inMonth}`,
     [start, since],
   );
 
-  // En meses anteriores al saldo inicial no se conoce el saldo.
-  const known = opening && month >= opening.date.slice(0, 7);
-  const cents = (amount: number) => Math.round(amount * 100);
-  const balanceStart = known ? (cents(opening.amount) + cents(totals.before)) / 100 : null;
+  const balanceStart = !base ? null : counted ? counted.amount : await carried(base);
   const balanceEnd =
     balanceStart === null ? null : (cents(balanceStart) + cents(totals.income) - cents(totals.expense)) / 100;
 
   return {
     month,
     opening,
+    captured: counted && { ...counted, calculated: previous ? await carried(previous) : null },
     balanceStart,
     balanceEnd,
     incomeTotal: totals.income,
@@ -88,17 +104,16 @@ export function cashRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router 
     res.json(await db.asUser(sessionUser(req).id, (q) => report(q, month)));
   });
 
+  /** El dinero que había al empezar el mes en curso; se puede corregir durante ese mes. */
   router.post('/opening', admin, async (req, res) => {
-    const { amount, date } = openingSchema.parse(req.body);
-    if (date > localDay(now())) throw new HttpError(400, 'La fecha no puede ser futura');
-    const added = await db.asUser(sessionUser(req).id, (q) =>
-      q(
-        `INSERT INTO cash_opening (amount, opening_date, recorded_by) VALUES ($1, $2, app_user_id())
-         ON CONFLICT (id) DO NOTHING RETURNING id`,
-        [amount, date],
-      ),
+    const { amount, month } = openingSchema.parse(req.body);
+    const current = localDay(now()).slice(0, 7);
+    // Una pantalla abierta desde el mes anterior guardaría su saldo como del nuevo.
+    if (month !== current) throw new HttpError(409, 'Ya empezó otro mes. Recarga la página y captura el saldo del mes nuevo');
+    const date = `${current}-01`;
+    await db.asUser(sessionUser(req).id, (q) =>
+      q('INSERT INTO cash_balances (amount, opening_date, recorded_by) VALUES ($1, $2, app_user_id())', [amount, date]),
     );
-    if (!added.length) throw new HttpError(409, 'El saldo inicial ya está capturado');
     res.status(201).end();
   });
 
@@ -108,9 +123,9 @@ export function cashRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router 
     const id = randomUUID();
     await withReceipt(uploadsDir, body.receipt, id, (name) =>
       db.asUser(sessionUser(req).id, async (q) => {
-        const opening = await readOpening(q);
-        if (!opening) throw new HttpError(409, 'Primero captura el saldo inicial');
-        if (body.date < opening.date) throw new HttpError(400, 'La fecha es anterior al saldo inicial');
+        const [opening] = await readBalances(q);
+        if (!opening) throw new HttpError(409, 'Primero captura el saldo de caja');
+        if (body.date < opening.date) throw new HttpError(400, 'La fecha es anterior al primer saldo capturado');
         await q(
           `INSERT INTO ledger_entries (id, kind, category, amount, description, entry_date, recorded_by, receipt_path)
            VALUES ($1, 'expense', $2, $3, $4, $5, app_user_id(), $6)`,

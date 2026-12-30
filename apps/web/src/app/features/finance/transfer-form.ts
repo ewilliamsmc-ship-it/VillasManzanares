@@ -7,12 +7,13 @@ import { errorMessage } from '../../core/error-message';
 import { describeCharge, formatMoney } from '../../core/format';
 import { FinanceService } from './finance.service';
 import { toJpeg, UNREADABLE_PHOTO } from './photo';
+import { OptionalPicker } from './optional-picker';
 import { PhotoField } from './photo-field';
 
 /** El vecino elige cuántos periodos pagó y sube la foto de su transferencia. */
 @Component({
   selector: 'app-transfer-form',
-  imports: [MatButtonModule, MatInputModule, MatSelectModule, PhotoField],
+  imports: [MatButtonModule, MatInputModule, MatSelectModule, PhotoField, OptionalPicker],
   template: `
     <section class="card space-y-3">
       <h2 class="text-lg font-bold text-brand-green">Pago por transferencia</h2>
@@ -41,12 +42,16 @@ import { PhotoField } from './photo-field';
           </mat-select>
         </mat-form-field>
       }
-      <mat-form-field>
-        <mat-label>Periodos que pagaste</mat-label>
-        <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
-          @for (charge of open(); track charge.id; let i = $index) { <mat-option [value]="i + 1">{{ i + 1 }}</mat-option> }
-        </mat-select>
-      </mat-form-field>
+      @if (open().length) {
+        <mat-form-field>
+          <mat-label>Periodos que pagaste</mat-label>
+          <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
+            @if (extras().length) { <mat-option [value]="0">0</mat-option> }
+            @for (charge of open(); track charge.id; let i = $index) { <mat-option [value]="i + 1">{{ i + 1 }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
+      }
+      @if (extras().length) { <app-optional-picker [charges]="extras()" [(selected)]="selected" /> }
       <ul class="divide-y divide-stone-200">
         @for (charge of chosen(); track charge.id) {
           <li class="flex justify-between gap-2 py-2">
@@ -87,12 +92,18 @@ export class TransferForm implements OnInit {
   /** Del más antiguo al más reciente: solo se paga en ese orden. */
   protected readonly open = computed(() =>
     this.charges()
-      .filter((c) => c.houseId === this.houseId())
-      .sort((a, b) => a.periodStart.localeCompare(b.periodStart))
+      .filter((c) => c.houseId === this.houseId() && !c.concept)
+      .sort((a, b) => a.periodStart.localeCompare(b.periodStart) || a.id.localeCompare(b.id))
       .slice(0, 120),
   );
   protected readonly count = linkedSignal(() => (this.open().length ? 1 : 0));
-  protected readonly chosen = computed(() => this.open().slice(0, this.count()));
+  protected readonly extras = computed(() => this.charges().filter((c) => c.houseId === this.houseId() && c.concept));
+  /** Se desmarcan al cambiar de departamento. */
+  protected readonly selected = linkedSignal<string, string[]>({ source: this.houseId, computation: () => [] });
+  protected readonly chosen = computed(() => [
+    ...this.open().slice(0, this.count()),
+    ...this.extras().filter((c) => this.selected().includes(c.id)),
+  ]);
   protected readonly total = computed(
     () => this.chosen().reduce((cents, c) => cents + Math.round(c.amount * 100), 0) / 100,
   );

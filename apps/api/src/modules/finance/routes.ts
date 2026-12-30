@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   bankAccountSchema,
+  extraFeeSchema,
   feeSchema,
   previousDebtSchema,
   rejectPaymentSchema,
@@ -10,6 +11,7 @@ import {
   TIME_ZONE,
   type BankAccount,
   type Charge,
+  type ExtraFee,
   type Fee,
   type HouseBalance,
   type MyPayment,
@@ -36,9 +38,10 @@ const IN_REVIEW = `EXISTS (SELECT 1 FROM payment_charges pc JOIN payments p ON p
 /** `$1` es el instante actual y `$2` la casa (nulo para todas las visibles). */
 const CHARGES = `
   SELECT c.id, c.house_id AS "houseId", h.label AS "houseLabel", c.period_start::text AS "periodStart",
-    c.period_end::text AS "periodEnd", c.amount::float8 AS amount, c.fee_id IS NULL AS previous,
+    c.period_end::text AS "periodEnd", c.amount::float8 AS amount, c.fee_id IS NULL AND c.extra_id IS NULL AS previous,
+    (SELECT e.name FROM extra_fees e WHERE e.id = c.extra_id) AS concept,
     CASE WHEN c.status = 'pending' AND ${IN_REVIEW} THEN 'in_review' ELSE c.status END AS status,
-    c.status = 'pending' AND c.period_end < ${today('$1')} AS overdue
+    c.status = 'pending' AND c.extra_id IS NULL AND c.period_end < ${today('$1')} AS overdue
   FROM charges c JOIN houses h ON h.id = c.house_id
   WHERE ($2::uuid IS NULL OR c.house_id = $2)`;
 
@@ -53,6 +56,14 @@ const generate = (query: Query, at: Date) => query(`SELECT generate_charges(${to
 /** Serializa los movimientos de una casa; el id puede llegar en mayúsculas. */
 const lockHouse = (query: Query, houseId: string) =>
   query('SELECT pg_advisory_xact_lock(hashtext($1))', [`dues:${houseId.toLowerCase()}`]);
+
+/** Los mismos candados de `lockHouse`, en orden, para un cambio que toca varios departamentos. */
+const lockHouses = (query: Query, where: string, params: unknown[] = []) =>
+  query(
+    `SELECT pg_advisory_xact_lock(hashtext('dues:' || h.id::text))
+     FROM (SELECT id FROM houses WHERE ${where} ORDER BY id) h`,
+    params,
+  );
 
 export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Router {
   const router = Router();
@@ -154,8 +165,8 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
          SELECT h.id, h.label,
            (SELECT string_agg(u.full_name, ', ' ORDER BY u.full_name) FROM house_members m
               JOIN users u ON u.id = m.user_id AND u.is_active WHERE m.house_id = h.id) AS residents,
-           count(*) FILTER (WHERE c.status = 'pending')::int AS "pendingCount",
-           coalesce(sum(c.amount::numeric) FILTER (WHERE c.status = 'pending'), 0)::float8 AS "pendingTotal",
+           count(*) FILTER (WHERE c.status = 'pending' AND c.concept IS NULL)::int AS "pendingCount",
+           coalesce(sum(c.amount::numeric) FILTER (WHERE c.status = 'pending' AND c.concept IS NULL), 0)::float8 AS "pendingTotal",
            count(*) FILTER (WHERE c.status = 'pending' AND c.overdue)::int AS "overdueCount",
            coalesce(sum(c.amount::numeric) FILTER (WHERE c.status = 'pending' AND c.overdue), 0)::float8 AS "overdueTotal",
            count(*) FILTER (WHERE c.status = 'in_review')::int AS "inReviewCount"
@@ -174,7 +185,7 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
     const rows = await db.asUser(sessionUser(req).id, async (q) => {
       const at = now();
       await generate(q, at);
-      return q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [at, houseId]);
+      return q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start, c.id`, [at, houseId]);
     });
     res.json(rows);
   });
@@ -193,6 +204,67 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
     res.json(rows);
   });
 
+  router.get('/extra-fees', admin, async (req, res) => {
+    const rows = await db.asUser(sessionUser(req).id, (q) =>
+      q<ExtraFee>(
+        `SELECT e.id, e.name, e.amount::float8 AS amount, e.due_date::text AS "dueDate",
+           e.cancelled_at IS NOT NULL AS cancelled,
+           count(c.id) FILTER (WHERE c.status <> 'cancelled')::int AS houses,
+           count(c.id) FILTER (WHERE c.status = 'paid')::int AS paid,
+           count(c.id) FILTER (WHERE c.status = 'pending')::int AS pending
+         FROM extra_fees e LEFT JOIN charges c ON c.extra_id = e.id
+         GROUP BY e.id ORDER BY e.cancelled_at IS NOT NULL, e.created_at DESC LIMIT 20`,
+      ),
+    );
+    res.json(rows);
+  });
+
+  router.post('/extra-fees', admin, async (req, res) => {
+    const { name, amount, dueDate } = extraFeeSchema.parse(req.body);
+    await db.asUser(sessionUser(req).id, async (q) => {
+      const [{ late }] = await q<{ late: boolean }>(`SELECT $1::date < ${today('$2')} AS late`, [dueDate, now()]);
+      if (late) throw new HttpError(400, 'La fecha límite no puede ser anterior a hoy');
+      await lockHouses(q, 'is_active');
+      const [fee] = await q<{ id: string }>(
+        `INSERT INTO extra_fees (name, amount, due_date, created_by) VALUES ($1, $2, $3, app_user_id())
+         ON CONFLICT (lower(name), due_date) WHERE cancelled_at IS NULL DO NOTHING RETURNING id`,
+        [name, amount, dueDate],
+      );
+      if (!fee) throw new HttpError(409, 'Ya existe una cuota con ese nombre y fecha límite');
+      const added = await q(
+        `INSERT INTO charges (house_id, extra_id, period_start, period_end, amount, due_date)
+         SELECT id, $1, $2::date, $2::date, $3, $2::date FROM houses WHERE is_active RETURNING id`,
+        [fee.id, dueDate, amount],
+      );
+      if (!added.length) throw new HttpError(409, 'No hay departamentos activos');
+    });
+    res.status(201).end();
+  });
+
+  /** Condona lo que falta por pagar; lo ya pagado se queda como está. */
+  router.post('/extra-fees/:id/cancel', admin, async (req, res) => {
+    const feeId = id(req.params['id'], 'Cuota');
+    await db.asUser(sessionUser(req).id, async (q) => {
+      // Espera a los cobros en curso para verlos al revisar.
+      await lockHouses(q, "id IN (SELECT house_id FROM charges WHERE extra_id = $1 AND status = 'pending')", [feeId]);
+      const [fee] = await q(
+        `UPDATE extra_fees SET cancelled_at = now(), cancelled_by = app_user_id()
+         WHERE id = $1 AND cancelled_at IS NULL RETURNING id`,
+        [feeId],
+      );
+      if (!fee) throw new HttpError(409, 'Esa cuota no existe o ya se canceló');
+      const reviewing = await q(
+        `SELECT 1 FROM payment_charges pc JOIN payments p ON p.id = pc.payment_id JOIN charges c ON c.id = pc.charge_id
+         WHERE c.extra_id = $1 AND p.status = 'submitted' LIMIT 1`,
+        [feeId],
+      );
+      // Si se rechazaran después, el cargo volvería a deberse con la cuota ya cancelada.
+      if (reviewing.length) throw new HttpError(409, 'Primero aprueba o rechaza los cobros pendientes de esta cuota');
+      await q(`UPDATE charges SET status = 'cancelled' WHERE extra_id = $1 AND status = 'pending'`, [feeId]);
+    });
+    res.status(204).end();
+  });
+
   router.post('/houses/:id/previous-debt', admin, async (req, res) => {
     const houseId = id(req.params['id'], 'Departamento');
     const { amount, date } = previousDebtSchema.parse(req.body);
@@ -206,7 +278,7 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
       if (!check.past) throw new HttpError(400, 'La fecha del adeudo debe ser anterior a hoy');
       const added = await q(
         `INSERT INTO charges (house_id, period_start, period_end, amount, due_date)
-         VALUES ($1, $2, $2, $3, $2) ON CONFLICT (house_id, period_start) WHERE fee_id IS NULL DO NOTHING
+         VALUES ($1, $2, $2, $3, $2) ON CONFLICT (house_id, period_start) WHERE fee_id IS NULL AND extra_id IS NULL DO NOTHING
          RETURNING id`,
         [houseId, date, amount],
       );
@@ -255,13 +327,17 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
       }
       const at = now();
       await generate(q, at);
-      const owed = (await q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start`, [at, houseId])).filter(
+      const owed = (await q<Charge>(`${CHARGES} AND c.status = 'pending' ORDER BY c.period_start, c.id`, [at, houseId])).filter(
         (c) => c.status === 'pending',
       );
-      // Deben ser exactamente los más antiguos sin cobrar.
+      // Las extraordinarias son opcionales: se eligen sueltas y no cuentan como adeudo.
+      const extras = owed.filter((c) => c.concept && chargeIds.includes(c.id)).map((c) => c.id);
+      const periods = chargeIds.filter((chargeId) => !extras.includes(chargeId));
+      // Lo demás deben ser exactamente los periodos más antiguos sin cobrar.
       // Para adelantar hay que cubrir antes todo lo que se debe.
-      const open = advance ? owed : owed.slice(0, chargeIds.length);
-      const matches = open.length === chargeIds.length && open.every((c) => chargeIds.includes(c.id));
+      const debt = owed.filter((c) => !c.concept);
+      const open = advance ? debt : debt.slice(0, periods.length);
+      const matches = open.length === periods.length && open.every((c) => periods.includes(c.id));
       if (!matches) throw new HttpError(409, 'El adeudo cambió. Revisa los periodos antes de cobrar');
       const paid = [...chargeIds];
       if (advance) {
@@ -318,8 +394,13 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
   router.get('/payments', admin, async (req, res) => {
     const rows = await db.asUser(sessionUser(req).id, (q) =>
       q<Payment>(
-        `SELECT p.id, h.label AS "houseLabel", p.amount::float8 AS amount, count(*)::int AS periods,
-           min(c.period_start)::text AS "firstPeriod", max(c.period_end)::text AS "lastPeriod",
+        `SELECT p.id, h.label AS "houseLabel", p.amount::float8 AS amount,
+           count(*) FILTER (WHERE c.extra_id IS NULL)::int AS periods,
+           min(c.period_start) FILTER (WHERE c.extra_id IS NULL)::text AS "firstPeriod",
+           max(c.period_end) FILTER (WHERE c.extra_id IS NULL)::text AS "lastPeriod",
+           (SELECT string_agg(e.name, ', ' ORDER BY e.name) FROM payment_charges x
+              JOIN charges y ON y.id = x.charge_id JOIN extra_fees e ON e.id = y.extra_id
+              WHERE x.payment_id = p.id) AS extras,
            p.created_at AS "submittedAt", p.method
          FROM payments p JOIN houses h ON h.id = p.house_id
          JOIN payment_charges pc ON pc.payment_id = p.id JOIN charges c ON c.id = pc.charge_id
@@ -345,7 +426,7 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
   }
 
   async function approve(q: Query, paymentId: string) {
-    const { amount } = await review(q, paymentId, 'approved', null);
+    await review(q, paymentId, 'approved', null);
     const [{ linked }] = await q<{ linked: number }>(
       'SELECT count(*)::int AS linked FROM payment_charges WHERE payment_id = $1',
       [paymentId],
@@ -360,8 +441,11 @@ export function financeRoutes({ db, jwtSecret, uploadsDir, now }: Options): Rout
     if (paid.length !== linked) throw new HttpError(409, 'Algún periodo ya no está pendiente. Rechaza este cobro');
     await q(
       `INSERT INTO ledger_entries (kind, category, amount, payment_id, entry_date, recorded_by)
-       VALUES ('income', 'Cuota de vigilancia', $1, $2, ${today('$3')}, app_user_id())`,
-      [amount, paymentId, now()],
+       SELECT 'income', coalesce('Extraordinaria: ' || e.name, 'Cuota de vigilancia'), sum(pc.amount), $1,
+         ${today('$2')}, app_user_id()
+       FROM payment_charges pc JOIN charges c ON c.id = pc.charge_id LEFT JOIN extra_fees e ON e.id = c.extra_id
+       WHERE pc.payment_id = $1 GROUP BY 2`,
+      [paymentId, now()],
     );
   }
 

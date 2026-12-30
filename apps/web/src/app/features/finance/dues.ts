@@ -1,7 +1,7 @@
 import { MatButtonModule } from '@angular/material/button';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { feeSchema, previousDebtSchema, type Charge, type Fee, type Frequency, type HouseBalance, type Payment } from '@vm/shared';
@@ -9,16 +9,20 @@ import { errorMessage } from '../../core/error-message';
 import { describeCharge, describePeriod, formatMoney, localInput } from '../../core/format';
 import { Page } from '../../shared/page';
 import { AccountCard } from './account-card';
+import { ExtraFees } from './extra-fees';
 import { FinanceService } from './finance.service';
+import { debtRows, DebtSheet, ReportActions } from './reports';
+import { downloadCsv } from '../../core/csv';
 import { ReceiptViewer } from './receipt-viewer';
 
 const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Quincenal', monthly: 'Mensual' };
 
 @Component({
   selector: 'app-dues',
-  imports: [Page, ReceiptViewer, AccountCard, FormsModule, RouterLink, MatButtonModule, MatInputModule, MatSelectModule],
+  imports: [DebtSheet, ReportActions, Page, ReceiptViewer, AccountCard, ExtraFees, FormsModule, RouterLink, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page title="Cuotas">
+      <div class="space-y-4 print:hidden">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
@@ -67,13 +71,18 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
 
         <app-account-card />
 
+        <app-extra-fees class="block" (changed)="onExtraChanged()" />
+
         <a matButton="filled" routerLink="/cuotas/pago" class="w-full">Registrar un pago</a>
 
         <h2 class="text-lg font-bold">Cobros por aprobar ({{ payments().length }})</h2>
         @for (payment of payments(); track payment.id) {
           <article class="card space-y-2">
             <p class="flex justify-between font-bold"><span>{{ payment.houseLabel }}</span><span>{{ money(payment.amount) }}</span></p>
-            <p class="text-sm">{{ payment.periods }} {{ payment.periods === 1 ? 'periodo' : 'periodos' }}: {{ period(payment.firstPeriod, payment.lastPeriod) }}</p>
+            @if (payment.periods) {
+              <p class="text-sm">{{ payment.periods }} {{ payment.periods === 1 ? 'periodo' : 'periodos' }}: {{ period(payment.firstPeriod!, payment.lastPeriod!) }}</p>
+            }
+            @if (payment.extras) { <p class="text-sm">Extraordinaria: {{ payment.extras }}</p> }
             <p class="text-sm font-semibold">{{ payment.method === 'transfer' ? 'Transferencia' : 'Efectivo en caseta' }}</p>
             @if (payment.method === 'transfer') {
               <app-receipt-viewer [load]="receiptOf(payment.id)" [alt]="'Comprobante de ' + payment.houseLabel" />
@@ -127,6 +136,7 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
         }
 
         <h2 class="text-lg font-bold">Adeudos: {{ money(debt()) }} vencidos</h2>
+        <app-report-actions title="Reporte de adeudos" (excel)="exportDebts()" />
         @for (house of debtors(); track house.id) {
           <article class="card space-y-2">
             <p class="flex justify-between gap-2 font-bold">
@@ -169,11 +179,14 @@ const FREQUENCY: Record<Frequency, string> = { weekly: 'Semanal', biweekly: 'Qui
           <p class="card">No hay adeudos ni departamentos vacíos.</p>
         }
       }
+      </div>
+      @if (loaded()) { <app-debt-sheet class="hidden print:block" [houses]="houses()" /> }
     </app-page>
   `,
 })
 export class Dues implements OnInit {
   private readonly finance = inject(FinanceService);
+  private readonly extraCard = viewChild(ExtraFees);
   protected readonly money = formatMoney;
   protected readonly period = describePeriod;
   protected readonly describe = describeCharge;
@@ -217,6 +230,16 @@ export class Dues implements OnInit {
 
   ngOnInit(): void {
     void this.run(() => this.refresh());
+  }
+
+  protected exportDebts(): void {
+    downloadCsv(`adeudos-${localInput(new Date()).slice(0, 10)}.csv`, debtRows(this.houses()));
+  }
+
+  /** Cambiaron los adeudos de todos: se vuelve a leer. */
+  protected onExtraChanged() {
+    this.expanded.set('');
+    return this.run(() => this.refresh());
   }
 
   protected openFee(): void {
@@ -287,7 +310,8 @@ export class Dues implements OnInit {
       return;
     }
     await this.run(async () => {
-      this.charges.set(await this.finance.openCharges(house.id));
+      // Las opcionales no son adeudo: se administran en su tarjeta.
+      this.charges.set((await this.finance.openCharges(house.id)).filter((c) => !c.concept));
       this.cancelling.set('');
       this.expanded.set(house.id);
     });
@@ -305,7 +329,7 @@ export class Dues implements OnInit {
         this.cancelling.set('');
         this.removing.set('');
         this.expanded.set('');
-        await this.refresh();
+        await Promise.all([this.refresh(), this.extraCard()?.reload()]);
       }
     });
   }

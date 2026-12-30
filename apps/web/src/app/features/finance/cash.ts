@@ -17,6 +17,8 @@ import { formatDay, formatMoney, localInput } from '../../core/format';
 import { SessionService } from '../../core/session.service';
 import { Page } from '../../shared/page';
 import { FinanceService } from './finance.service';
+import { cashRows, CashSheet, ReportActions } from './reports';
+import { downloadCsv } from '../../core/csv';
 import { ReceiptViewer } from './receipt-viewer';
 import { toJpeg, UNREADABLE_PHOTO } from './photo';
 import { PhotoField } from './photo-field';
@@ -25,9 +27,10 @@ const today = () => localInput(new Date()).slice(0, 10);
 
 @Component({
   selector: 'app-cash',
-  imports: [Page, ReceiptViewer, FormsModule, PhotoField, MatButtonModule, MatInputModule, MatSelectModule],
+  imports: [CashSheet, ReportActions, Page, ReceiptViewer, FormsModule, PhotoField, MatButtonModule, MatInputModule, MatSelectModule],
   template: `
     <app-page [title]="isAdmin ? 'Caja' : 'Finanzas'">
+      <div class="space-y-4 print:hidden">
       @if (notice()) { <p class="card font-semibold text-brand-green" role="status">{{ notice() }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
@@ -43,32 +46,53 @@ const today = () => localInput(new Date()).slice(0, 10);
             <p class="text-center text-3xl font-bold" [class]="data.balanceEnd < 0 ? 'text-brand-red' : 'text-brand-green'">
               {{ money(data.balanceEnd) }}
             </p>
-            <p class="flex justify-between"><span>Al empezar el mes</span><span>{{ money(data.balanceStart!) }}</span></p>
+            <p class="flex justify-between">
+              <span>Al empezar el mes{{ data.captured ? ' (contado)' : '' }}</span><span>{{ money(data.balanceStart!) }}</span>
+            </p>
+            @if (difference(); as gap) {
+              <p class="text-sm font-semibold text-brand-red">
+                Por los movimientos debía haber {{ money(data.captured!.calculated!) }}:
+                {{ gap > 0 ? 'sobran' : 'faltan' }} {{ money(gap > 0 ? gap : -gap) }}.
+              </p>
+            }
           }
           <p class="flex justify-between"><span>+ Ingresos</span><span>{{ money(data.incomeTotal) }}</span></p>
           <p class="flex justify-between"><span>− Egresos</span><span>{{ money(data.expenseTotal) }}</span></p>
-          @if (!data.opening) { <p class="text-sm">Todavía no se captura el saldo inicial.</p> }
+          @if (!data.opening) { <p class="text-sm">Todavía no se captura el saldo de caja.</p> }
         </section>
 
-        @if (isAdmin && !data.opening) {
-          <form class="card space-y-3" (ngSubmit)="saveOpening()">
-            <h2 class="text-lg font-bold text-brand-green">Saldo inicial de caja</h2>
-            <mat-form-field>
-              <mat-label>Dinero que había (MXN)</mat-label>
-              <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="openingAmount" [(ngModel)]="openingAmount" />
-            </mat-form-field>
-            <mat-form-field>
-              <mat-label>Al empezar el día</mat-label>
-              <input matInput type="date" name="openingDate" [max]="todayDate" [(ngModel)]="openingDate" />
-            </mat-form-field>
-            <p class="text-sm">Se captura una sola vez y no se puede cambiar. Los movimientos anteriores a esa fecha no se suman.</p>
-            @if (confirmingOpening()) {
-              <p class="font-semibold">¿Guardar {{ money(openingAmount ?? 0) }} al {{ day(openingDate) }}?</p>
-            }
-            <button matButton="filled" class="w-full" [disabled]="busy()">
-              {{ confirmingOpening() ? 'Sí, guardar saldo' : 'Guardar saldo' }}
+        @if (isAdmin) { <app-report-actions title="Reporte del mes" (excel)="exportMonth(data)" /> }
+
+        @if (isAdmin && month() === currentMonth) {
+          @if (!data.opening || counting()) {
+            <form class="card space-y-3" (ngSubmit)="saveOpening()">
+              <h2 class="text-lg font-bold text-brand-green">Saldo al empezar el mes</h2>
+              <mat-form-field>
+                <mat-label>Dinero que había el día 1 (MXN)</mat-label>
+                <input matInput type="number" inputmode="decimal" min="0" step="0.01" name="openingAmount"
+                  [(ngModel)]="openingAmount" (ngModelChange)="confirmingOpening.set(false)" />
+              </mat-form-field>
+              <p class="text-sm">
+                Cuéntalo sin los movimientos de este mes. Si difiere de lo que dan los movimientos, la diferencia queda a la
+                vista de los vecinos.
+              </p>
+              @if (confirmingOpening()) {
+                <p class="font-semibold">¿Guardar {{ money(openingAmount ?? 0) }} como saldo al {{ day(monthStart) }}?</p>
+              }
+              <div class="grid grid-cols-2 gap-2">
+                @if (data.opening) {
+                  <button type="button" matButton="outlined" (click)="counting.set(false)">Cancelar</button>
+                }
+                <button matButton="filled" [class.col-span-2]="!data.opening" [disabled]="busy()">
+                  {{ confirmingOpening() ? 'Sí, guardar saldo' : 'Guardar saldo' }}
+                </button>
+              </div>
+            </form>
+          } @else {
+            <button type="button" matButton="outlined" class="w-full" (click)="openCount()">
+              {{ data.captured ? 'Corregir el saldo del mes' : 'Capturar el saldo del mes' }}
             </button>
-          </form>
+          }
         }
 
         @if (isAdmin && data.opening) {
@@ -149,6 +173,8 @@ const today = () => localInput(new Date()).slice(0, 10);
           <p class="card">No hay egresos este mes.</p>
         }
       }
+      </div>
+      @if (isAdmin) { <app-cash-sheet class="hidden print:block" [report]="report()" /> }
     </app-page>
   `,
 })
@@ -169,6 +195,14 @@ export class Cash implements OnInit {
   protected readonly receiptOf = (id: string) => () => this.finance.receipt(id);
   protected readonly adding = signal(false);
   protected readonly confirmingOpening = signal(false);
+  protected readonly counting = signal(false);
+  protected readonly monthStart = `${this.currentMonth}-01`;
+  /** Lo contado menos lo que daban los movimientos; cero si coincide o no hay con qué comparar. */
+  protected readonly difference = computed(() => {
+    const captured = this.report()?.captured;
+    if (!captured || captured.calculated === null) return 0;
+    return (Math.round(captured.amount * 100) - Math.round(captured.calculated * 100)) / 100;
+  });
   protected readonly cancelling = signal('');
   protected readonly reason = signal('');
   protected readonly busy = signal(false);
@@ -176,7 +210,6 @@ export class Cash implements OnInit {
   protected readonly error = signal('');
 
   protected openingAmount: number | null = null;
-  protected openingDate = this.todayDate;
   protected concept = '';
   protected category: ExpenseCategory = 'Mantenimiento';
   protected amount: number | null = null;
@@ -192,12 +225,13 @@ export class Cash implements OnInit {
     this.cancelling.set('');
     // El formulario desaparece al cambiar de mes; se cierra para no conservar una foto que ya no se ve.
     this.adding.set(false);
+    this.counting.set(false);
     this.notice.set('');
     void this.run(() => this.refresh());
   }
 
   protected async saveOpening(): Promise<void> {
-    const parsed = openingSchema.safeParse({ amount: this.openingAmount, date: this.openingDate });
+    const parsed = openingSchema.safeParse({ amount: this.openingAmount, month: this.currentMonth });
     if (!parsed.success) {
       this.error.set(parsed.error.issues[0].message);
       return;
@@ -208,9 +242,23 @@ export class Cash implements OnInit {
     }
     await this.run(async () => {
       await this.finance.saveOpening(parsed.data);
-      this.notice.set('Saldo inicial guardado.');
+      this.counting.set(false);
+      this.confirmingOpening.set(false);
+      this.notice.set('Saldo del mes guardado.');
       await this.refresh();
     });
+  }
+
+  protected exportMonth(report: CashReport): void {
+    downloadCsv(`caja-${report.month}.csv`, cashRows(report));
+  }
+
+  protected openCount(): void {
+    this.openingAmount = null;
+    this.confirmingOpening.set(false);
+    this.notice.set('');
+    this.error.set('');
+    this.counting.set(true);
   }
 
   protected openExpense(): void {

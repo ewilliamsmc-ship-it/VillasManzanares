@@ -62,13 +62,13 @@ const STATUS: Record<ChargeStatus, string> = {
           </section>
         }
         <h2 class="text-lg font-bold">Periodos</h2>
-        @for (charge of charges(); track charge.id) {
+        @for (charge of listed(); track charge.id) {
           <article class="card flex items-center justify-between gap-3">
             <div>
               <p class="font-semibold">{{ describe(charge) }}</p>
               <p class="text-sm">{{ charge.houseLabel }}</p>
               <p class="text-sm font-semibold" [class.text-brand-red]="charge.overdue && charge.status === 'pending'">
-                {{ charge.overdue && charge.status === 'pending' ? '✕ Vencido' : status[charge.status] }}
+                {{ label(charge) }}
               </p>
             </div>
             <p class="font-bold">{{ money(charge.amount) }}</p>
@@ -82,14 +82,20 @@ const STATUS: Record<ChargeStatus, string> = {
 })
 export class Statement implements OnInit {
   private readonly finance = inject(FinanceService);
-  protected readonly status = STATUS;
   protected readonly money = formatMoney;
   protected readonly describe = describeCharge;
   protected readonly charges = signal<Charge[]>([]);
   protected readonly loaded = signal(false);
+  /** Una extraordinaria cerrada sin pagar deja de mostrarse: nunca se debió. */
+  protected readonly listed = computed(() => this.charges().filter((c) => !(c.concept && c.status === 'cancelled')));
+  protected readonly label = (charge: Charge) => {
+    if (charge.status !== 'pending') return STATUS[charge.status];
+    if (charge.concept) return '○ Opcional';
+    return charge.overdue ? '✕ Vencido' : STATUS.pending;
+  };
   protected readonly error = signal('');
   protected readonly owed = computed(() =>
-    this.charges().filter((c) => c.status === 'pending').reduce((cents, c) => cents + Math.round(c.amount * 100), 0) / 100,
+    this.charges().filter((c) => c.status === 'pending' && !c.concept).reduce((cents, c) => cents + Math.round(c.amount * 100), 0) / 100,
   );
   protected readonly pending = computed(() => this.charges().filter((c) => c.status === 'pending'));
   protected readonly transfers = signal<MyPayment[]>([]);

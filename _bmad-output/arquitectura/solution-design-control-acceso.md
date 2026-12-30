@@ -149,9 +149,10 @@ sequenceDiagram
 | `PUT /residents/:id`, `POST /residents/:id/deactivate`, `.../reactivate` | Admin | Editar, dar de baja y reactivar |
 | `/finance/*` | Según rol | Cuota, adeudos, cobros en caseta, aprobación y estado de cuenta |
 | `GET /finance/report?month=AAAA-MM` | Admin, vecino | Ingresos, egresos y saldo del mes |
-| `POST /finance/opening`, `POST /finance/expenses` | Admin | Saldo inicial y egresos con foto |
+| `POST /finance/opening`, `POST /finance/expenses` | Admin | Saldo al empezar el mes y egresos con foto |
 | `GET /finance/expenses/:id/receipt`, `POST .../cancel` | Admin | Comprobante y cancelación |
 | `POST /finance/payments` | Admin, guardia, vecino | Efectivo (admin, guardia) o transferencia con foto. Adelantos: solo admin y guardia. Lo del admin queda aprobado |
+| `GET /finance/extra-fees`, `POST`, `POST /:id/cancel` | Admin | Cuotas extraordinarias |
 | `GET /finance/houses/:id/advance` | Admin, guardia | Periodos que se pueden pagar por adelantado |
 | `GET /finance/payments/mine` | Vecino | Estado de sus transferencias |
 | `GET /finance/payments/:id/receipt` | Admin | Comprobante de la transferencia |

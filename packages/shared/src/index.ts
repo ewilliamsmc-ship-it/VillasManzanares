@@ -155,6 +155,20 @@ export const feeSchema = z.object({
   frequency: z.enum(['weekly', 'biweekly', 'monthly']),
   startsOn: z.iso.date('Elige la fecha de inicio'),
 });
+export const extraFeeSchema = z.object({
+  name: z.string().trim().min(3, 'Escribe el nombre de la cuota').max(60),
+  amount: feeSchema.shape.amount,
+  dueDate: z.iso.date('Elige la fecha límite'),
+});
+export type ExtraFeeRequest = z.infer<typeof extraFeeSchema>;
+export interface ExtraFee extends ExtraFeeRequest {
+  id: string;
+  cancelled: boolean;
+  /** Departamentos a los que se cargó, cuántos ya pagaron y cuántos faltan. */
+  houses: number;
+  paid: number;
+  pending: number;
+}
 /** Deuda de antes de que el departamento se registrara en la aplicación. */
 export const previousDebtSchema = z.object({
   amount: feeSchema.shape.amount,
@@ -202,6 +216,8 @@ export interface Charge {
   overdue: boolean;
   /** Adeudo anterior capturado a mano; inicio y fin son la misma fecha. */
   previous: boolean;
+  /** Nombre de la cuota extraordinaria; nulo en lo demás. */
+  concept: string | null;
 }
 export interface HouseBalance {
   id: string;
@@ -217,9 +233,11 @@ export interface Payment {
   id: string;
   houseLabel: string;
   amount: number;
+  /** Periodos sin contar las cuotas extraordinarias; fechas nulas si no hay ninguno. */
   periods: number;
-  firstPeriod: string;
-  lastPeriod: string;
+  firstPeriod: string | null;
+  lastPeriod: string | null;
+  extras: string | null;
   submittedAt: string;
   method: PaymentMethod;
 }
@@ -267,7 +285,8 @@ export const openingSchema = z.object({
     .min(0, 'El saldo no puede ser negativo')
     .max(10_000_000, 'El monto es demasiado grande')
     .multipleOf(0.01, 'El monto admite dos decimales'),
-  date: z.iso.date('Elige la fecha'),
+  /** El mes que mostraba la pantalla. */
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mes inválido'),
 });
 export const expenseSchema = z.object({
   concept: z.string().trim().min(3, 'Escribe en qué se gastó').max(120),
@@ -295,10 +314,17 @@ export interface Expense {
   /** Si tiene motivo, el egreso está cancelado y no cuenta en el saldo. */
   cancelReason: string | null;
 }
+export interface CashBalance {
+  amount: number;
+  date: string;
+}
 export interface CashReport {
   month: string;
-  opening: OpeningRequest | null;
-  /** Nulos si no hay saldo inicial o el mes es anterior a él. */
+  /** El primer saldo capturado: antes de él no se registran movimientos. */
+  opening: CashBalance | null;
+  /** El dinero contado al empezar este mes, si se capturó; `calculated` es lo que daban los movimientos. */
+  captured: (CashBalance & { calculated: number | null }) | null;
+  /** Nulos si no hay saldo capturado o el mes es anterior al primero. */
   balanceStart: number | null;
   balanceEnd: number | null;
   incomeTotal: number;

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { BankAccount, CashReport, Charge, ExpenseRequest, Fee, FeeRequest, HouseBalance, MyPayment, OpeningRequest, Payment, SubmitPayment, UpcomingPeriod } from '@vm/shared';
+import type { BankAccount, CashReport, Charge, ExpenseRequest, ExtraFee, ExtraFeeRequest, Fee, FeeRequest, HouseBalance, MyPayment, OpeningRequest, Payment, SubmitPayment, UpcomingPeriod } from '@vm/shared';
 import { firstValueFrom } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
@@ -16,6 +16,15 @@ export class FinanceService {
   }
   saveFee(fee: FeeRequest) {
     return firstValueFrom(this.http.put<{ fee: Fee }>(`${this.base}/fee`, fee));
+  }
+  extraFees() {
+    return firstValueFrom(this.http.get<ExtraFee[]>(`${this.base}/extra-fees`));
+  }
+  addExtraFee(fee: ExtraFeeRequest) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/extra-fees`, fee));
+  }
+  cancelExtraFee(id: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/extra-fees/${id}/cancel`, {}));
   }
   houses() {
     return firstValueFrom(this.http.get<HouseBalance[]>(`${this.base}/houses`));

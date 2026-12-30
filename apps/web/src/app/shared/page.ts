@@ -14,7 +14,7 @@ const SECTIONS: Record<Role, { path: string; label: string }[]> = {
   selector: 'app-page',
   imports: [RouterLink, RouterLinkActive, MatButtonModule],
   template: `
-    <header class="bg-brand-green text-white">
+    <header class="bg-brand-green text-white print:hidden">
       <div class="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
         <img src="logo.png" alt="Villas Manzanares" class="h-12 rounded-lg bg-white p-1" />
         <div class="min-w-0 flex-1">

@@ -5,4 +5,8 @@
 
 ## Deferred from: code review (2026-12-29)
 
-- Un adeudo anterior con la misma fecha de inicio que un periodo regular puede ordenarse distinto en `transfer-form.ts` y en `routes.ts` (ambos ordenan solo por `period_start`) y responder 409 «El adeudo cambió». Plausible: falta comprobarlo en ejecución; un segundo criterio por `id` en ambos lados lo resolvería.
+- Resuelto con las cuotas extraordinarias: el orden de los adeudos con la misma fecha ahora desempata por `id` en el servidor y en `transfer-form.ts`.
+
+## Deferred from: code review (2026-12-29, extraordinarias)
+
+- Resuelto: abrir y cerrar una cuota extraordinaria toman `lockHouses`. Sigue sin prueba concurrente en PostgreSQL real.

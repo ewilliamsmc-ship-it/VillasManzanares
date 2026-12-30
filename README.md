@@ -42,13 +42,16 @@ Son solo para desarrollo y se eliminan al liberar el sistema.
 5. El administrador también registra pagos, en «Cuotas» → «Registrar un pago»; quedan aprobados de una vez.
 6. Los pagos por adelantado se hacen en caseta o con la mesa directiva, no desde la app del vecino: periodos completos, después de todo lo que se debe, hasta 12 a la vez y al monto vigente. Si se rechaza el cobro, lo que aún no empieza deja de deberse y lo ya iniciado se debe al monto del adelanto.
 
-Todavía no hay cuotas extraordinarias ni corte de caja.
+**Cuotas extraordinarias:** son opcionales. En «Cuotas» el administrador captura nombre, monto y fecha límite, y queda abierta para cada departamento activo. No cuenta como adeudo, se marca aparte al pagar y en la caja aparece como ingreso separado. Al cerrarla ya no se puede pagar; lo pagado no se devuelve.
+
+Todavía no hay corte de caja.
 
 El administrador captura en «Cuotas» el banco, titular y CLABE; el vecino los ve al pagar por transferencia. Cada cambio de cuenta queda guardado con quién y cuándo.
 
 ## Caja
-- El administrador captura una sola vez el saldo inicial; después registra egresos con foto del comprobante. Un egreso no se borra: se cancela con un motivo.
+- El administrador captura el saldo que había al empezar el mes (obligatorio la primera vez; después, cuando quiera contarlo). Si no lo captura, se arrastra el anterior; si difiere de los movimientos, la diferencia queda a la vista. Además registra egresos con foto del comprobante. Un egreso no se borra: se cancela con un motivo.
 - Los vecinos ven en «Finanzas» los ingresos, egresos y saldo de cada mes, sin saber quién pagó. Las fotos solo las ve el administrador.
+- **Reportes:** solo la mesa directiva genera el reporte de caja del mes (en «Caja») y el de adeudos por departamento (en «Cuotas»), para imprimir o guardar en PDF, o para Excel.
 - Las fotos se guardan en `apps/api/.uploads` (o en `UPLOADS_DIR`). Hay que respaldarlas junto con la base.
 
 ## Probar la cámara desde un celular
